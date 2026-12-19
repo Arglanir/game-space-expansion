@@ -17,6 +17,7 @@
     <nav id="views" aria-label="Views" data-label="views">
       <button type="button" id="galaxy-tab" data-text="galaxy" aria-pressed="true">Galaxy</button>
       <button type="button" id="system-tab" data-text="system" aria-pressed="false">System</button>
+      <button type="button" id="research-tab" data-text="research" aria-pressed="false">Research</button>
       <button type="button" id="menu-button" data-text="menu">Menu</button>
     </nav>
   </header>
@@ -24,6 +25,7 @@
   <main id="game" hidden>
     <section class="timebar" aria-label="Time controls" data-label="timeControls">
       <strong id="year"></strong>
+      <span id="credits"></span>
       <span id="science"></span>
       <div class="time-buttons">
         <button type="button" id="pause"></button>
@@ -47,6 +49,7 @@
       <aside id="inspector" class="panel inspector" aria-label="Selection" data-label="selection"></aside>
     </section>
     <section id="system-view" class="panel system-view" hidden></section>
+    <section id="research-view" class="panel" hidden></section>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
 

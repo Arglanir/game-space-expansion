@@ -1,7 +1,9 @@
 import { gameConfig as config } from '../config/game.js';
 import { distance } from './galaxy.js';
-import { applyOrder, colonyDonor, createGame, dockedFleet, factionApi, moveFleetsAndGrow, playerId, saveVersion } from './game.js';
-import { resolveLanguage, translator } from './i18n.js';
+import { applyOrder, advanceGame, colonyDonor, createGame, dockedFleet, factionApi, loadGame, playerId } from './game.js';
+import { freeSlots, shipSpeed, sites, systemOutput } from './development.js';
+import { renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
+import { escapeHtml, resolveLanguage, translator } from './i18n.js';
 import { galaxyMap } from './map.js';
 
 const saveKey = 'space-expansion.save';
@@ -10,11 +12,14 @@ const byId = id => document.getElementById(id);
 const menu = byId('menu');
 const inspector = byId('inspector');
 const systemView = byId('system-view');
+const researchView = byId('research-view');
+const views = { galaxy: byId('galaxy-view'), system: systemView, research: researchView };
 const mapPreview = byId('map-preview');
 let languagePreference = 'auto';
 let language = 'en';
 let text = translator(language);
-let decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+let decimal;
+let percentage;
 let state = null;
 let selectedSystemId = 's1';
 let selectedFleetId = null;
@@ -73,13 +78,8 @@ function load() {
     languagePreference = localStorage.getItem(languageKey) ?? 'auto';
     const raw = localStorage.getItem(saveKey);
     if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (saved?.version !== saveVersion || !saved.systems?.length || !Array.isArray(saved.fleets)
-      || !saved.factions?.[playerId] || !config.timeSpeeds.includes(saved.speed)) {
-      storageProblem = 'saveUnreadable';
-      return;
-    }
-    state = saved;
+    state = loadGame(JSON.parse(raw));
+    if (!state) storageProblem = 'saveUnreadable';
   } catch (error) {
     storageProblem = error instanceof SyntaxError ? 'saveUnreadable' : 'saveUnavailable';
   }
@@ -88,7 +88,8 @@ function load() {
 function localize() {
   language = resolveLanguage(languagePreference, navigator.languages);
   text = translator(language);
-  decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  decimal = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  percentage = new Intl.NumberFormat(language, { style: 'percent' });
   document.documentElement.lang = language;
   for (const element of document.querySelectorAll('[data-text]')) element.textContent = text(element.dataset.text);
   for (const element of document.querySelectorAll('[data-label]')) element.setAttribute('aria-label', text(element.dataset.label));
@@ -100,26 +101,25 @@ function localize() {
 }
 
 const format = value => decimal.format(value);
+const percent = value => percentage.format(value);
+const faction = () => state.factions[playerId];
 const findSystem = id => state.systems.find(system => system.id === id);
 const findFleet = id => state.fleets.find(fleet => fleet.id === id);
 const playerFleet = system => dockedFleet(state, playerId, system.id);
 const population = system => system.bodies.reduce((total, body) => total + body.population, system.station?.population ?? 0);
-const unlocked = body => Math.floor(body.population);
-const escapeHtml = value => String(value).replace(/[&<>"']/g, character => (
-  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-
 function systemStats(system) {
   return [
     [text('population'), format(population(system))],
     [text('garrison'), playerFleet(system)?.shipCount ?? 0],
-    [text('defenses'), 0],
+    [text('defenses'), format(systemOutput(system, state.factions[system.ownerId]).defense)],
   ];
 }
 
 function hasRoom(system) {
-  // Every unlocked slot is free until building construction is implemented.
-  return Boolean(system.ownerId && (system.station
-    || system.bodies.some(body => body.capacity > 0)));
+  if (system.ownerId !== playerId) return false;
+  if (sites(system).some(body => freeSlots(system, body) > 0)) return true;
+  return system.bodies.some(body => body.capacity > 0 && !body.population)
+    && Boolean(colonyDonor(system) || (playerFleet(system)?.shipCount ?? 0) >= config.colonyShipCost);
 }
 
 function showPreview(id, marker) {
@@ -185,33 +185,13 @@ function renderInspector() {
     ${garrison ? orderForm(garrison) : ''}`;
 }
 
-function renderSystem() {
-  const system = findSystem(selectedSystemId);
-  const rows = system.bodies.map(body => `<li class="body-row ${body.parentId ? 'moon-row' : ''}">
-    <span class="body-glyph ${escapeHtml(body.type)}" style="--body-hue:${Number(body.hue)}" aria-hidden="true"></span>
-    <div class="body-data">
-      <span class="eyebrow">${text(body.type)}</span>
-      <h2>${escapeHtml(body.name)}</h2>
-      <p class="muted" data-body-info="${escapeHtml(body.id)}"></p>
-      ${body.capacity && !body.population ? `<div class="actions">
-        <button type="button" data-action="settle-ships" data-body="${escapeHtml(body.id)}">${text('settleShips', { count: config.colonyShipCost })}</button>
-        ${system.ownerId === playerId ? `<button type="button" data-action="settle-population" data-body="${escapeHtml(body.id)}">${text('settlePopulation')}</button>` : ''}
-      </div>` : ''}
-    </div>
-  </li>`).join('');
-  systemView.innerHTML = `<header class="system-header">
-      <div><span class="eyebrow">${text(system.kind)}</span><h1>${escapeHtml(system.name)}</h1></div>
-      <p id="system-summary" class="muted"></p>
-    </header>
-    ${rows ? `<ul class="body-list">${rows}</ul>` : `<p>${text('noSurface')}</p>`}
-    ${system.station ? `<div class="station-row"><span aria-hidden="true">✧</span> ${text('station')} · ${text('slots', { unlocked: 1, capacity: 1 })}</div>`
-      : `<div class="station-row"><button type="button" data-action="build-station">${text('buildStation', { count: config.stationShipCost })}</button>
-      ${!rows && !playerFleet(system) ? `<p class="muted">${text('scientificHint')}</p>` : ''}</div>`}`;
-}
-
 function renderSelection() {
   if (view === 'galaxy') renderInspector();
-  else renderSystem();
+  else if (view === 'research') renderResearchView(researchView, text);
+  else {
+    const system = findSystem(selectedSystemId);
+    renderSystemView(systemView, system, system.ownerId === playerId, text);
+  }
 }
 
 function updateFlightDistance() {
@@ -221,31 +201,24 @@ function updateFlightDistance() {
   const destination = findSystem(byId('destination').value);
   if (!fleet || !destination) return;
   const lightYears = distance(fleet, destination);
-  element.textContent = text('flight', { distance: format(lightYears), years: format(lightYears / config.shipSpeed) });
+  element.textContent = text('flight', { distance: format(lightYears), years: format(lightYears / shipSpeed(faction())) });
 }
 
 function renderLive() {
   byId('year').textContent = text('year', { value: format(state.year) });
-  byId('science').textContent = text('science', { value: format(state.factions[playerId].science) });
+  byId('credits').textContent = text('credits', { value: format(faction().credits) });
+  byId('science').textContent = text('science', { value: format(faction().science) });
   byId('pause').textContent = text(state.paused ? 'resume' : 'pause');
   byId('speed').textContent = `×${state.speed}`;
   const system = findSystem(selectedSystemId);
 
+  if (view === 'research') {
+    updateResearchView(researchView, faction(), { text, format, percent });
+    return;
+  }
   if (view === 'system') {
-    const ships = playerFleet(system)?.shipCount ?? 0;
-    const energy = system.bodies.filter(body => body.population > 0).length + (system.station ? 1 : 0);
-    byId('system-summary').textContent = `${text('garrison')}: ${ships} · ${text('energy')}: ${energy}`;
-    for (const info of systemView.querySelectorAll('[data-body-info]')) {
-      const body = system.bodies.find(candidate => candidate.id === info.dataset.bodyInfo);
-      info.textContent = body.population ? `${text('population')}: ${format(body.population)} · ${text('slots', {
-        unlocked: unlocked(body), capacity: body.capacity,
-      })}` : body.capacity ? text('uncolonized') : text('noSurface');
-    }
-    const donor = colonyDonor(system);
-    for (const button of systemView.querySelectorAll('[data-action]')) {
-      if (button.dataset.action === 'settle-population') button.disabled = !donor;
-      else button.disabled = ships < (button.dataset.action === 'build-station' ? config.stationShipCost : config.colonyShipCost);
-    }
+    updateSystemView(systemView, system, system.ownerId === playerId ? faction() : undefined,
+      playerFleet(system)?.shipCount ?? 0, colonyDonor(system), { text, format, percent });
     return;
   }
 
@@ -255,7 +228,7 @@ function renderLive() {
   if (fleet) {
     byId('fleet-status').textContent = fleetStatus(fleet);
     byId('fleet-eta').textContent = fleet.targetId
-      ? text('arrival', { value: format(distance(fleet, findSystem(fleet.targetId)) / config.shipSpeed) }) : '';
+      ? text('arrival', { value: format(distance(fleet, findSystem(fleet.targetId)) / shipSpeed(faction())) }) : '';
   } else {
     const stats = systemStats(system);
     for (const cell of inspector.querySelectorAll('[data-stat]')) cell.textContent = stats[cell.dataset.stat][1];
@@ -265,10 +238,10 @@ function renderLive() {
 
 function showView(nextView) {
   view = nextView;
-  byId('galaxy-view').hidden = view !== 'galaxy';
-  systemView.hidden = view !== 'system';
-  byId('galaxy-tab').setAttribute('aria-pressed', String(view === 'galaxy'));
-  byId('system-tab').setAttribute('aria-pressed', String(view === 'system'));
+  for (const [name, element] of Object.entries(views)) {
+    element.hidden = view !== name;
+    byId(`${name}-tab`).setAttribute('aria-pressed', String(view === name));
+  }
   if (view === 'galaxy') map.draw();
   if (state) {
     renderSelection();
@@ -281,8 +254,7 @@ function enterGame() {
   selectedFleetId = null;
   showPreview(null);
   byId('game').hidden = false;
-  byId('galaxy-tab').disabled = false;
-  byId('system-tab').disabled = false;
+  for (const name of Object.keys(views)) byId(`${name}-tab`).disabled = false;
   showView('galaxy');
   map.mount(state.systems);
   renderLive();
@@ -296,7 +268,7 @@ function tick() {
   const selected = findFleet(selectedFleetId);
   const target = selected?.targetId;
   const dockedBefore = playerFleet(findSystem(selectedSystemId))?.shipCount;
-  moveFleetsAndGrow(state, elapsed / 1000 * state.speed / config.secondsPerYear);
+  advanceGame(state, elapsed / 1000 * state.speed / config.secondsPerYear);
   if (target && (selected.systemId || !findFleet(selectedFleetId))) {
     selectedFleetId = null;
     selectedSystemId = target;
@@ -309,14 +281,15 @@ function tick() {
 }
 
 const orderNotices = { launch: 'fleetLaunched', redirect: 'fleetRedirected', stop: 'fleetStopped',
-  colonize: 'colonyFounded', buildStation: 'stationBuilt' };
+  colonize: 'colonyFounded', buildStation: 'stationBuilt', construct: 'buildingQueued',
+  buildShips: 'shipsQueued', cancelProduction: 'productionCancelled', research: 'researchAdvanced' };
 
 function submit(actorId, order) {
   if (!state) return { ok: false, error: 'invalidOrder' };
   const result = applyOrder(state, actorId, order);
   if (result.ok) {
     save();
-    renderSelection();
+    if (view === 'galaxy' || order.type === 'colonize' || order.type === 'buildStation') renderSelection();
     renderLive();
     if (storageProblem !== 'saveUnavailable') showNotice(orderNotices[order.type]);
   } else showNotice(result.error);
@@ -339,14 +312,29 @@ inspector.addEventListener('click', event => {
   if (event.target.dataset.action === 'stop') window.spaceExpansion.issue({ type: 'stop', fleetId: selectedFleetId });
 });
 systemView.addEventListener('click', event => {
-  const { action, body } = event.target.dataset;
+  const { action, body, queue, index } = event.target.closest('button')?.dataset ?? {};
   if (!action) return;
+  if (action === 'cancel-production') {
+    window.spaceExpansion.issue({ type: 'cancelProduction', systemId: selectedSystemId, queue, index: Number(index) });
+    return;
+  }
   window.spaceExpansion.issue({ type: action === 'build-station' ? 'buildStation' : 'colonize',
     systemId: selectedSystemId, bodyId: body, source: action === 'settle-population' ? 'population' : 'ships' });
 });
+systemView.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  window.spaceExpansion.issue(form.id === 'ship-order'
+    ? { type: 'buildShips', systemId: selectedSystemId, shipCount: byId('ship-batch').valueAsNumber }
+    : { type: 'construct', systemId: selectedSystemId, bodyId: form.dataset.body, building: form.querySelector('select').value });
+});
+systemView.addEventListener('input', renderLive);
+researchView.addEventListener('click', event => {
+  const technology = event.target.closest('button')?.dataset.technology;
+  if (technology) window.spaceExpansion.issue({ type: 'research', technology });
+});
 
-byId('galaxy-tab').addEventListener('click', () => showView('galaxy'));
-byId('system-tab').addEventListener('click', () => showView('system'));
+for (const name of Object.keys(views)) byId(`${name}-tab`).addEventListener('click', () => showView(name));
 byId('zoom-in').addEventListener('click', () => map.zoom(1.3));
 byId('zoom-out').addEventListener('click', () => map.zoom(1 / 1.3));
 byId('fit-map').addEventListener('click', map.fit);
@@ -412,10 +400,7 @@ countInput.value = state?.systems.length ?? config.systemCount.default;
 localize();
 openMenu();
 if (state) enterGame();
-else {
-  byId('galaxy-tab').disabled = true;
-  byId('system-tab').disabled = true;
-}
+else for (const name of Object.keys(views)) byId(`${name}-tab`).disabled = true;
 setInterval(tick, 100);
 
 if ('serviceWorker' in navigator) {

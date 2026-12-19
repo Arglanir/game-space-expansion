@@ -45,8 +45,9 @@ p { line-height: 1.45; }
 .brand span { color: var(--accent); margin-right: 0.25rem; }
 .timebar { border-top: 1px solid var(--border); padding-block: 0.65rem; margin-bottom: 0.3rem; }
 .time-buttons { margin-left: auto; }
-#year, #science { font-variant-numeric: tabular-nums; }
+#year, #science, #credits { font-variant-numeric: tabular-nums; }
 #science { color: #a4ceff; }
+#credits { color: #ffcf6a; }
 .galaxy-layout { display: grid; gap: 0.8rem; grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 22rem); }
 .map-frame, .panel, dialog { border: 1px solid var(--border); border-radius: 0.85rem; background: var(--panel); }
 .map-frame { position: relative; overflow: hidden; isolation: isolate; }
@@ -138,7 +139,7 @@ form { gap: 0.65rem; }
 .body-row, .station-row { display: flex; align-items: center; gap: 0.9rem; padding: 0.75rem 0.25rem; border-top: 1px solid var(--border); }
 .station-row { flex-wrap: wrap; }
 .moon-row { padding-left: 1.55rem; }
-.body-data { display: grid; gap: 0.25rem; }
+.body-data { display: grid; gap: 0.25rem; min-width: 0; }
 .body-glyph {
   flex: 0 0 2.4rem;
   height: 2.4rem;
@@ -148,6 +149,42 @@ form { gap: 0.65rem; }
 .body-glyph.moon { flex-basis: 1.4rem; height: 1.4rem; }
 .body-glyph.asteroid { border-radius: 44% 61% 36% 60%; transform: rotate(25deg); }
 .body-glyph.gasGiant { box-shadow: 0 0 0 0.16rem hsl(var(--body-hue) 75% 59% / 0.45); }
+.station-glyph { color: #df9bff; font-size: 2.4rem; line-height: 1; }
+.building-list, .queues { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.building-chip { display: inline-flex; align-items: center; gap: 0.35rem; color: #ffbc6e; font-size: 0.86rem; }
+.building-chip svg { width: 1.2rem; height: 1.2rem; fill: currentColor; }
+.building-chip.lab { color: #9fc9ff; }
+.building-chip.shipyard { color: #76f3c3; }
+.building-chip.powerPlant { color: #ffe56c; }
+.building-chip.defense { color: #ffa0ad; }
+.build-form, #ship-order {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.build-form .field, #ship-order .field { width: auto; max-width: 100%; }
+.build-form select { width: 100%; }
+.building-effect { flex-basis: 100%; font-size: 0.85rem; }
+.production-panel { margin-top: 0.65rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
+#ship-batch { width: 7rem; }
+.queues > div { flex: 1 1 15rem; min-width: 0; }
+.queues h3 { font-size: 0.9rem; margin: 0.8rem 0 0.35rem; }
+.queues ol { padding-left: 1.25rem; margin: 0; }
+.queues li + li { margin-top: 0.45rem; }
+.queues li button { margin-left: 0.25rem; }
+.research-list { padding: 0; margin: 0.8rem 0 0; list-style: none; }
+.research-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+.research-effect { font-variant-numeric: tabular-nums; }
 
 dialog { width: min(26rem, calc(100% - 1.5rem)); color: inherit; }
 dialog > * + * { margin-top: 0.8rem; }

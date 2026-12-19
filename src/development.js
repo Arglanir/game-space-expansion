@@ -1,0 +1,177 @@
+import { buildings, development as config, technologies } from '../config/development.js';
+import { gameConfig } from '../config/game.js';
+
+const buildingTypes = Object.keys(buildings);
+
+export const technologyLevel = (faction, key) => faction?.technologies?.[key] ?? 0;
+export const technologyMultiplier = (faction, key) => 1 + technologyLevel(faction, key) * technologies[key].perLevel;
+export const researchCost = (faction, key) => Math.ceil(technologies[key].baseCost * technologies[key].costGrowth ** technologyLevel(faction, key));
+export const shipSpeed = faction => gameConfig.shipSpeed * technologyMultiplier(faction, 'interstellarSpeed');
+
+export function initializeDevelopment(state, starterId) {
+  for (const faction of Object.values(state.factions)) {
+    faction.credits = config.startingCredits;
+    faction.technologies = {};
+  }
+  for (const system of state.systems) {
+    system.buildQueue = [];
+    system.shipQueue = [];
+    for (const body of system.bodies) {
+      body.buildings = [];
+      body.temperature = body.id === starterId ? 0 : config.climate.byOrbit[body.orbit - 1];
+      if (body.capacity) body.bonusType = buildingTypes[body.hue % buildingTypes.length];
+      if (body.id === starterId) body.buildings.push('factory');
+      const capacity = climate(body).capacity;
+      if (body.population > capacity) body.legacyCapacity = Math.ceil(body.population);
+    }
+    if (system.station) Object.assign(system.station, makeStation(system));
+  }
+}
+
+export function makeStation(system) {
+  return { id: `${system.id}-station`, population: 1, capacity: 1, temperature: 0,
+    buildings: [], bonusType: system.kind === 'star' ? null : 'lab' };
+}
+
+export const sites = system => system.station ? [...system.bodies, system.station] : system.bodies;
+
+export function climate(body, faction) {
+  const degree = body.temperature;
+  const key = degree < 0 ? 'coldAdaptation' : 'heatAdaptation';
+  const penalty = Math.abs(degree) * config.climate.adaptationRetention ** technologyLevel(faction, key);
+  const capacity = Math.round(body.capacity * (1 - penalty));
+  return { capacity: Math.max(Math.min(gameConfig.populationCapacity.min, body.capacity), capacity, body.legacyCapacity ?? 0),
+    growth: gameConfig.populationGrowthPerYear * (1 - penalty) };
+}
+
+export const freeSlots = (system, body) => Math.floor(body.population) - body.buildings.length
+  - system.buildQueue.filter(job => job.bodyId === body.id).length;
+
+export function withdrawPopulation(system, body, faction) {
+  body.population -= 1;
+  if (freeSlots(system, body) >= 0) return;
+  const reservation = system.buildQueue.findLastIndex(job => job.bodyId === body.id);
+  if (reservation >= 0) {
+    const [job] = system.buildQueue.splice(reservation, 1);
+    faction.credits += job.credits;
+  }
+  if (body.buildings.length > Math.floor(body.population)) body.buildings.pop();
+}
+
+export function systemOutput(system, faction) {
+  const output = { supply: 0, demand: 0, income: 0, science: 0, production: 0, defense: 0, shipRate: 0, shipyards: 0 };
+  const colonies = sites(system).filter(body => body.population > 0);
+  for (const body of colonies) {
+    const station = body === system.station;
+    output.supply += station ? config.stationEnergy : config.colonyEnergy;
+    for (const type of body.buildings) {
+      const building = buildings[type];
+      const bonus = type === body.bonusType ? (station ? config.scientificStationMultiplier : config.bodyBonusMultiplier) : 1;
+      output.supply += (building.energySupply ?? 0) * bonus;
+      output.demand += building.energy ?? 0;
+      output.production += (building.production ?? 0) * bonus;
+      output.income += (building.income ?? 0) * bonus;
+      output.science += (building.science ?? 0) * bonus;
+      output.shipRate += (building.shipRate ?? 0) * bonus;
+      output.defense += (building.defense ?? 0) * bonus;
+      if (type === 'shipyard') output.shipyards += 1;
+    }
+  }
+  output.supply *= technologyMultiplier(faction, 'energy');
+  output.power = output.demand ? Math.min(1, output.supply / output.demand) : 1;
+  output.production = output.production * output.power + colonies.length * config.colonyWorkPerYear;
+  output.income = (output.income * output.power + colonies.length * config.colonyIncomePerYear) * technologyMultiplier(faction, 'income');
+  output.science *= output.power;
+  output.shipRate = output.shipyards ? (1 + output.shipRate) * output.power : 0;
+  output.defense *= output.power * technologyMultiplier(faction, 'planetaryDefense');
+  return output;
+}
+
+function advanceBuildQueue(system, work) {
+  while (work > 0 && system.buildQueue.length) {
+    const job = system.buildQueue[0];
+    const used = Math.min(work, job.work - job.progress);
+    job.progress += used;
+    work -= used;
+    if (job.progress < job.work) break;
+    sites(system).find(body => body.id === job.bodyId).buildings.push(job.building);
+    system.buildQueue.shift();
+  }
+}
+
+function advanceShipQueue(system, work) {
+  let completed = 0;
+  while (work > 0 && system.shipQueue.length) {
+    const job = system.shipQueue[0];
+    const available = job.progress + work;
+    const ships = Math.min(job.remaining, Math.floor(available / job.work));
+    job.remaining -= ships;
+    completed += ships;
+    if (job.remaining) {
+      job.progress = available - ships * job.work;
+      break;
+    }
+    work = available - ships * job.work;
+    system.shipQueue.shift();
+  }
+  return completed;
+}
+
+export function advanceDevelopment(system, faction, years) {
+  const output = systemOutput(system, faction);
+  faction.credits += output.income * years;
+  faction.science += output.science * years;
+  for (const body of system.bodies) {
+    if (!body.population) continue;
+    const { capacity, growth } = climate(body, faction);
+    body.population = Math.min(capacity, body.population + growth * years);
+  }
+  const work = output.production * years;
+  const competing = system.buildQueue.length && system.shipQueue.length && output.shipRate > 0;
+  const share = config.buildingProductionShare;
+  advanceBuildQueue(system, competing ? work * share : work);
+  return advanceShipQueue(system, (competing ? work * (1 - share) : work) * output.shipRate);
+}
+
+// Returns an error key, or null after an accepted order.
+export function develop(state, actorId, order) {
+  const faction = state.factions[actorId];
+  if (order.type === 'research') {
+    if (!Object.hasOwn(technologies, order.technology)) return 'invalidResearch';
+    const cost = researchCost(faction, order.technology);
+    if (!Number.isFinite(cost) || faction.science < cost) return 'notEnoughScience';
+    faction.science -= cost;
+    faction.technologies[order.technology] = technologyLevel(faction, order.technology) + 1;
+    return null;
+  }
+
+  const system = state.systems.find(candidate => candidate.id === order.systemId && candidate.ownerId === actorId);
+  if (!system) return 'invalidSystem';
+  if (order.type === 'construct') {
+    if (!Object.hasOwn(buildings, order.building)) return 'invalidBuilding';
+    const body = sites(system).find(candidate => candidate.id === order.bodyId);
+    if (!body || freeSlots(system, body) < 1) return 'noBuildingSlot';
+    const { credits, work } = buildings[order.building];
+    if (faction.credits < credits) return 'notEnoughCredits';
+    faction.credits -= credits;
+    system.buildQueue.push({ bodyId: body.id, building: order.building, credits, work, progress: 0 });
+    return null;
+  }
+
+  if (order.type === 'buildShips') {
+    if (!systemOutput(system, faction).shipyards) return 'shipyardRequired';
+    const count = order.shipCount;
+    if (!Number.isInteger(count) || count < 1 || count > config.ship.maxBatch) return 'invalidShipCount';
+    const { credits, work } = config.ship;
+    if (faction.credits < credits * count) return 'notEnoughCredits';
+    faction.credits -= credits * count;
+    system.shipQueue.push({ remaining: count, credits, work, progress: 0 });
+    return null;
+  }
+
+  const queue = order.queue === 'building' ? system.buildQueue : order.queue === 'ships' ? system.shipQueue : null;
+  if (!queue || !Number.isInteger(order.index) || order.index < 0 || order.index >= queue.length) return 'invalidQueue';
+  const [job] = queue.splice(order.index, 1);
+  faction.credits += job.credits * (job.remaining ?? 1);
+  return null;
+}

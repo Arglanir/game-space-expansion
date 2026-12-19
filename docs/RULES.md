@@ -5,6 +5,7 @@
 - The simulation runs in real time, with one game year per 30 real seconds at normal speed. Players can pause or increase the speed. Closing or backgrounding the app pauses simulation until it returns to the foreground.
 - Nearby star systems are 1–6 light-years apart. Starting ships travel at 0.5 light-years per game year. Research eventually enables faster-than-light travel.
 - A player can launch part of a stationed fleet toward another system and can redirect or stop a traveling fleet. A fleet can intercept an enemy fleet or rendezvous with a friendly fleet. A pursuit recalculates its meeting point when the target changes course; losing detection of an enemy target stops the pursuing fleet.
+- If the target cannot be reached before its current destination, the pursuer heads toward that destination. Friendly fleets merge on contact; hostile fleets fight while in contact. An intercepted fleet that reaches a system can be followed into orbit, where the system combat rules apply.
 - System ownership and public statistics are visible. Enemy technologies are private. Camouflage divides the displayed enemy ship count; a result below one hides the fleet. Detection reduces the effect of camouflage. The public defense estimate expresses a system's strength in equivalent ships using the observer's technologies.
 
 ## Colonies and stations
@@ -26,13 +27,17 @@
 
 - Pirates reduce a system's income until its defenses or another fleet destroy them.
 - Invaders fight at system scale. Local ships and defenses counterattack; fleet losses and damage to defenses and other buildings happen progressively and are random. Defenses and local ships are more likely targets than other buildings. Larger forces deal damage more quickly. If the defenders have neither defenses nor local ships left and attackers survive, the entire system changes hands.
+- Rival fleets in an unclaimed system fight before either can settle it. Conquest preserves surviving structures and colonies but clears the previous owner's paid construction and ship orders. A station destroyed during a siege can leave the system unclaimed.
 - Domination is won when every opponent has neither a system nor a fleet. The player can keep playing after victory. A later time-limited mode could rank players by total population or by a victory score including science and income.
 
 ## Achievements
 
 Achievements grant credits or research bonuses. Track visits to all systems; successful attacks at 1, 3, 9, 27, 81, …; colonized systems at 2, 4, 8, 16, 32, …; fully populated planets at 1, 4, 16, 64, …; and technology levels at 3, 6, 9, 12, … . In games started with at least three factions, the first faction to reach a milestone gets ×1.5. The last active faction to reach it gets ×2 once every other active faction has reached it. Eliminated factions do not block that bonus.
 
+The home system counts as the first colonized system. Only first-time claims by settlement count, and conquest is tracked separately. A planet counts as fully populated when it reaches its ideal population capacity.
+
 ## AI
 
 - **Basic:** does not use research. It develops its home colony almost to capacity, then settles other bodies in its home system. It builds energy first and other useful buildings except labs, then builds ships to settle nearby unclaimed systems. When expansion runs out, it sends groups of ships against randomly chosen systems.
 - **Advanced:** researches with some randomness and chooses targets strategically when it starts attacking.
+- New campaigns can use one profile for all opponents or alternate the two profiles in a mixed game. Zero opponents starts an exploration game without a domination result; pirates still appear.

@@ -1,9 +1,10 @@
-const cacheName = 'space-expansion-v4';
+const cacheName = 'space-expansion-v7';
 const appShell = [
   './index.html', './styles.css', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png',
   './config/game.js', './src/app.js', './src/galaxy.js', './src/game.js', './src/i18n.js', './src/map.js',
   './config/development.js', './src/development.js', './src/development-view.js',
+  './config/conflict.js', './src/fleets.js', './src/campaign.js', './src/combat.js', './src/ai.js',
 ];
 
 self.addEventListener('install', event => {

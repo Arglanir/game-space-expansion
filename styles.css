@@ -54,7 +54,6 @@ p { line-height: 1.45; }
 .panel, dialog { padding: clamp(0.85rem, 2vw, 1.4rem); }
 .inspector { display: flex; flex-direction: column; align-items: flex-start; gap: 0.65rem; }
 .eyebrow { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #a4ceff; }
-.owned-text { color: var(--accent); }
 .muted, .map-caption { color: var(--muted); }
 .stats { display: flex; flex-wrap: wrap; gap: 0.8rem; margin: 0.15rem 0 0.35rem; }
 .stats dt { color: var(--muted); font-size: 0.75rem; }
@@ -87,7 +86,7 @@ form { gap: 0.65rem; }
   pointer-events: auto;
 }
 .star {
-  --star-color: #b2c9ff;
+  --star-color: var(--faction-color, #b2c9ff);
   display: grid;
   place-content: center;
   width: 2rem;
@@ -99,11 +98,11 @@ form { gap: 0.65rem; }
   border: 1px solid transparent;
   border-radius: 50%;
 }
-.star.owned { --star-color: var(--accent); }
-.star.scientific:not(.owned) { --star-color: #df9bff; }
+.star.scientific { --star-color: var(--faction-color, #df9bff); }
 .star::before { content: ''; width: 0.56rem; height: 0.56rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 0.8rem currentColor; }
 .star.scientific::before { border-radius: 0.05rem; transform: rotate(45deg); }
 .star.has-room::after { content: '+'; position: absolute; right: -0.2rem; top: -0.45rem; font-weight: 800; }
+.star.danger { box-shadow: inset 0 0 0 1px #ff9b88; }
 .star span {
   position: absolute;
   top: 100%;
@@ -118,7 +117,7 @@ form { gap: 0.65rem; }
 .map-detailed .star span, .star.owned span, .star:hover span,
 .star[aria-pressed="true"] span, .star:focus-visible span { opacity: 1; }
 .star[aria-pressed="true"] { z-index: 1; background: #14243966; border-style: dashed; }
-.fleet { z-index: 2; color: var(--accent); min-height: 2rem; padding: 0.15rem 0.35rem; font-size: 0.77rem; }
+.fleet { z-index: 2; color: var(--faction-color, var(--accent)); min-height: 2rem; padding: 0.15rem 0.35rem; font-size: 0.77rem; }
 .map-tools { display: flex; gap: 0.25rem; position: absolute; z-index: 1; right: 0.6rem; top: 0.6rem; }
 .map-tools button { min-width: 2.75rem; }
 .map-preview {
@@ -185,6 +184,12 @@ form { gap: 0.65rem; }
   border-top: 1px solid var(--border);
 }
 .research-effect { font-variant-numeric: tabular-nums; }
+.campaign-log, .outcome { margin-block: 0.8rem; }
+.campaign-log summary { cursor: pointer; }
+.campaign-log ol { margin-block-end: 0; padding-inline-start: 1.65rem; }
+.outcome { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; border-color: var(--accent); }
+.outcome p { font-weight: 750; flex: 1; }
+.system-alert { color: #ffad9d; }
 
 dialog { width: min(26rem, calc(100% - 1.5rem)); color: inherit; }
 dialog > * + * { margin-top: 0.8rem; }

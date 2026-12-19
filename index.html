@@ -32,6 +32,9 @@
         <button type="button" id="speed" aria-label="Change speed" data-label="changeSpeed"></button>
       </div>
     </section>
+    <section id="outcome" class="panel outcome" aria-live="polite" hidden>
+      <p id="outcome-message"></p><button id="continue-campaign" type="button" data-text="continueCampaign">Continue playing</button>
+    </section>
     <section id="galaxy-view" class="galaxy-layout">
       <div class="map-frame">
         <div id="galaxy-map" aria-label="Galaxy map" data-label="galaxyMap" role="region">
@@ -50,6 +53,7 @@
     </section>
     <section id="system-view" class="panel system-view" hidden></section>
     <section id="research-view" class="panel" hidden></section>
+    <details id="campaign-log" class="panel campaign-log"><summary data-text="campaignLog">Campaign log</summary><ol id="campaign-events"></ol></details>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
 
@@ -68,6 +72,16 @@
     <form id="new-game">
       <label class="field" for="system-count"><span data-text="systemCount">Star systems</span>
         <input id="system-count" name="count" type="number" required>
+      </label>
+      <label class="field" for="opponent-count"><span data-text="opponents">Opponents</span>
+        <input id="opponent-count" type="number" min="0" required>
+      </label>
+      <label class="field" for="difficulty"><span data-text="difficulty">AI difficulty</span>
+        <select id="difficulty">
+          <option value="mixed" data-text="mixed">Mixed</option>
+          <option value="basic" data-text="basic">Basic</option>
+          <option value="advanced" data-text="advanced">Advanced</option>
+        </select>
       </label>
       <button type="submit" class="primary" data-text="newGame">New game</button>
     </form>

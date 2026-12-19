@@ -15,7 +15,7 @@ function buildingIcon(type, text) {
   return `<span class="building-chip ${type}"><svg viewBox="0 0 24 24" aria-hidden="true">${buildingIcons[type]}</svg>${text(type)}</span>`;
 }
 
-function siteRow(body, station, owned, text) {
+function siteRow(body, station, owned, canSettle, text) {
   const id = escapeHtml(body.id);
   const type = station ? 'station' : body.type;
   const glyph = station ? '<span class="station-glyph" aria-hidden="true">✧</span>'
@@ -30,24 +30,27 @@ function siteRow(body, station, owned, text) {
       ${body.population > 0 ? `<div class="building-list"></div>${owned ? `<form class="build-form" data-body="${id}">
         <label class="field" for="building-${id}">${text('building')}<select id="building-${id}">${buildOptions}</select></label>
         <button type="submit">${text('queueBuilding')}</button><p class="muted building-effect"></p></form>` : ''}` : ''}
-      ${body.capacity && !body.population ? `<div class="actions">
+      ${canSettle && body.capacity && !body.population ? `<div class="actions">
         <button type="button" data-action="settle-ships" data-body="${id}">${text('settleShips', { count: gameConfig.colonyShipCost })}</button>
         ${owned ? `<button type="button" data-action="settle-population" data-body="${id}">${text('settlePopulation')}</button>` : ''}
       </div>` : ''}
     </div></li>`;
 }
 
-export function renderSystemView(container, system, owned, text) {
+export function renderSystemView(container, system, actorId, text) {
+  const owned = system.ownerId === actorId;
+  const canSettle = owned || !system.ownerId;
   const previousList = container.querySelector('.body-list');
   const scrollTop = container.dataset.system === system.id ? previousList?.scrollTop : 0;
-  const rows = sites(system).map(body => siteRow(body, body === system.station, owned, text));
+  const rows = sites(system).map(body => siteRow(body, body === system.station, owned, canSettle, text));
   container.dataset.system = system.id;
   container.innerHTML = `<header class="system-header">
       <div><span class="eyebrow">${text(system.kind)}</span><h1>${escapeHtml(system.name)}</h1></div>
       <p class="muted system-summary"></p>
+      <p class="system-alert" hidden></p>
     </header>
     ${rows.length ? `<ul class="body-list">${rows.join('')}</ul>` : `<p>${text('noSurface')}</p>`}
-    ${system.station ? '' : `<div class="station-row"><button type="button" data-action="build-station">${text('buildStation', { count: gameConfig.stationShipCost })}</button></div>`}
+    ${system.station || !canSettle ? '' : `<div class="station-row"><button type="button" data-action="build-station">${text('buildStation', { count: gameConfig.stationShipCost })}</button></div>`}
     ${owned ? `<section class="production-panel">
       <h2>${text('productionQueues')}</h2>
       <form id="ship-order"><label class="field" for="ship-batch">${text('shipBatch')}
@@ -83,19 +86,23 @@ function updateQueues(container, system, text, percent, output) {
   }
 }
 
-export function updateSystemView(container, system, faction, ships, donor, { text, format, percent }) {
+export function updateSystemView(container, system, faction, ships, donor, { text, format, percent, alert, contested }) {
   const owned = Boolean(faction);
   const output = systemOutput(system, faction);
   container.querySelector('.system-summary').textContent = text('systemProduction', {
     ships, supply: format(output.supply), demand: format(output.demand), power: percent(output.power),
     work: format(output.production), credits: format(output.income), science: format(output.science),
   });
+  const warning = container.querySelector('.system-alert');
+  warning.textContent = alert;
+  warning.hidden = !alert;
   for (const row of container.querySelectorAll('[data-site]')) {
     const body = sites(system).find(candidate => candidate.id === row.dataset.site);
     const habitat = climate(body, faction);
     const info = row.querySelector('.body-info');
     if (body.population) {
-      const slots = text('slotUsage', { free: freeSlots(system, body), unlocked: Math.floor(body.population), capacity: habitat.capacity });
+      const unlocked = Math.floor(body.population);
+      const slots = text('slotUsage', { free: freeSlots(system, body), unlocked, capacity: Math.max(unlocked, habitat.capacity) });
       info.textContent = `${text('population')}: ${format(body.population)} · ${slots}`;
     } else info.textContent = body.capacity ? text('uncolonized') : text('noSurface');
     if (body !== system.station && body.capacity) {
@@ -114,12 +121,12 @@ export function updateSystemView(container, system, faction, ships, donor, { tex
       form.querySelector('.building-effect').textContent = text(`${select.value}Effect`);
     }
     const settleShips = row.querySelector('[data-action="settle-ships"]');
-    if (settleShips) settleShips.disabled = ships < gameConfig.colonyShipCost;
+    if (settleShips) settleShips.disabled = contested || ships < gameConfig.colonyShipCost;
     const settlePopulation = row.querySelector('[data-action="settle-population"]');
     if (settlePopulation) settlePopulation.disabled = !donor;
   }
   const station = container.querySelector('[data-action="build-station"]');
-  if (station) station.disabled = ships < gameConfig.stationShipCost;
+  if (station) station.disabled = contested || ships < gameConfig.stationShipCost;
   if (!owned) return;
   const batch = container.querySelector('#ship-batch');
   const shipCost = batch.valueAsNumber * config.ship.credits;

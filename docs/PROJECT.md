@@ -8,6 +8,7 @@ Space Expansion is a client-side browser strategy game for desktop and Android. 
 - **System:** a scrollable list in order of distance from the star. Show moons next to their parent and include asteroids and gas giants. Present climate, population, slots, energy, bonuses and construction actions. Gas giants can have settlable moons. Use saturated, procedurally colored planets and single-color building icons with distinct silhouettes so color is not required to tell buildings apart.
 - **Research:** show all technology lines, current levels, costs and upgrade actions. Galaxy, system and research share time controls.
 - **Menu:** resume the current save, create a game, and set the language. A complete new-game form includes system count, enemy count and difficulty. Preserve one current game locally.
+- **Campaign:** the shared campaign log lists captures, lost systems, pirate events and achieved milestones. The outcome panel pauses the game when the player wins or loses and offers to continue.
 
 ## Architecture
 
@@ -18,12 +19,13 @@ Space Expansion is a client-side browser strategy game for desktop and Android. 
 
 ## Automation API
 
-`observe()` returns `null` before a game is loaded. Otherwise it returns the acting faction's ID and data, the simulation time and speed, the public systems and the acting faction's fleets. A fleet has a `systemId` when docked, a `targetId` on an active flight and neither when stopped in space. `issue(order)` returns `{ ok: true }` or `{ ok: false, error }` with an English machine-readable error key. The same orders work when time is paused.
+`observe()` returns `null` before a game is loaded. Otherwise it returns the acting faction's data, simulation time and speed, public faction identities and systems, the acting faction's fleets, detected enemy fleets, recent events for the acting faction and the campaign outcome. Enemy technologies and queues are excluded. Enemy fleets in space expose position and detected ship count but omit their orders. System estimates and fleets in orbit are public. An own fleet has a `systemId` when docked, a `targetId` on a system flight, a `followId` when pursuing, and none of these when stopped in space. `issue(order)` returns `{ ok: true }` or `{ ok: false, error }` with an English machine-readable error key. The same orders work when time is paused.
 
 | Order type | Additional fields |
 | --- | --- |
 | `launch` | `fleetId`, `targetId` (system), `shipCount` (positive integer) |
 | `redirect` | `fleetId`, `targetId` (system) |
+| `followFleet` | `fleetId`, `targetFleetId` (visible fleet in space), `shipCount` (required only when launching part or all of a docked fleet) |
 | `stop` | `fleetId` |
 | `colonize` | `systemId`, `bodyId`, `source` (`ships` or `population`) |
 | `buildStation` | `systemId` |

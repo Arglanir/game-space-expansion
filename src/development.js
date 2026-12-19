@@ -1,3 +1,4 @@
+import { conflict } from '../config/conflict.js';
 import { buildings, development as config, technologies } from '../config/development.js';
 import { gameConfig } from '../config/game.js';
 
@@ -8,7 +9,7 @@ export const technologyMultiplier = (faction, key) => 1 + technologyLevel(factio
 export const researchCost = (faction, key) => Math.ceil(technologies[key].baseCost * technologies[key].costGrowth ** technologyLevel(faction, key));
 export const shipSpeed = faction => gameConfig.shipSpeed * technologyMultiplier(faction, 'interstellarSpeed');
 
-export function initializeDevelopment(state, starterId) {
+export function initializeDevelopment(state, starterIds) {
   for (const faction of Object.values(state.factions)) {
     faction.credits = config.startingCredits;
     faction.technologies = {};
@@ -18,9 +19,10 @@ export function initializeDevelopment(state, starterId) {
     system.shipQueue = [];
     for (const body of system.bodies) {
       body.buildings = [];
-      body.temperature = body.id === starterId ? 0 : config.climate.byOrbit[body.orbit - 1];
+      const starter = starterIds.includes(body.id);
+      body.temperature = starter ? 0 : config.climate.byOrbit[body.orbit - 1];
       if (body.capacity) body.bonusType = buildingTypes[body.hue % buildingTypes.length];
-      if (body.id === starterId) body.buildings.push('factory');
+      if (starter) body.buildings.push('factory');
       const capacity = climate(body).capacity;
       if (body.population > capacity) body.legacyCapacity = Math.ceil(body.population);
     }
@@ -81,6 +83,7 @@ export function systemOutput(system, faction) {
   output.power = output.demand ? Math.min(1, output.supply / output.demand) : 1;
   output.production = output.production * output.power + colonies.length * config.colonyWorkPerYear;
   output.income = (output.income * output.power + colonies.length * config.colonyIncomePerYear) * technologyMultiplier(faction, 'income');
+  if (system.pirates) output.income *= conflict.pirates.incomeMultiplier;
   output.science *= output.power;
   output.shipRate = output.shipyards ? (1 + output.shipRate) * output.power : 0;
   output.defense *= output.power * technologyMultiplier(faction, 'planetaryDefense');
@@ -124,7 +127,7 @@ export function advanceDevelopment(system, faction, years) {
   for (const body of system.bodies) {
     if (!body.population) continue;
     const { capacity, growth } = climate(body, faction);
-    body.population = Math.min(capacity, body.population + growth * years);
+    if (body.population < capacity) body.population = Math.min(capacity, body.population + growth * years);
   }
   const work = output.production * years;
   const competing = system.buildQueue.length && system.shipQueue.length && output.shipRate > 0;

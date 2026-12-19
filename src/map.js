@@ -95,16 +95,18 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
     fit();
   }
 
-  function update(state, selection, describeFleet, hasRoom) {
+  function update(fleets, selection, { describeFleet, hasRoom, color, danger, playerId }) {
     for (const system of systems) {
       const { button } = systemMarkers.get(system.id);
-      button.classList.toggle('owned', Boolean(system.ownerId));
+      button.classList.toggle('owned', system.ownerId === playerId);
       button.classList.toggle('scientific', system.kind !== 'star');
       button.classList.toggle('has-room', hasRoom(system));
+      button.classList.toggle('danger', danger(system));
+      button.style.setProperty('--faction-color', color(system.ownerId));
       button.setAttribute('aria-pressed', String(selection === system.id));
     }
 
-    const travelling = state.fleets.filter(fleet => !fleet.systemId);
+    const travelling = fleets.filter(fleet => !fleet.systemId);
     const visibleIds = new Set(travelling.map(fleet => fleet.id));
     for (const [id, { button }] of fleetMarkers) {
       if (visibleIds.has(id)) continue;
@@ -123,7 +125,9 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
         fleetMarkers.set(fleet.id, entry);
       }
       const { button } = entry;
+      entry.fleet = fleet;
       button.textContent = `▲ ${fleet.shipCount}`;
+      button.style.setProperty('--faction-color', color(fleet.ownerId));
       button.setAttribute('aria-label', describeFleet(fleet));
       button.setAttribute('aria-pressed', String(selection === fleet.id));
       position(button, fleet);

@@ -1,0 +1,36 @@
+const cacheName = 'space-expansion-v3';
+const appShell = [
+  './index.html', './styles.css', './manifest.webmanifest',
+  './assets/icon-192.png', './assets/icon-512.png',
+  './config/game.js', './src/app.js', './src/galaxy.js', './src/game.js', './src/i18n.js', './src/map.js',
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache =>
+    cache.addAll(appShell.map(path => new Request(path, { cache: 'reload' })))));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith('space-expansion-') && name !== cacheName)
+      .map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+
+  const path = url.pathname.slice(scope.pathname.length);
+  if (event.request.mode === 'navigate' && (path === '' || path === 'index.html')) {
+    event.respondWith(caches.open(cacheName).then(async cache =>
+      (await cache.match('./index.html')) ?? fetch(event.request)));
+  } else if (appShell.includes(`./${path}`)) {
+    event.respondWith(caches.open(cacheName).then(async cache =>
+      (await cache.match(`./${path}`)) ?? fetch(event.request)));
+  }
+});

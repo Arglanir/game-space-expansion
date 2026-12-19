@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1120">
+  <meta name="description" content="Explore a galaxy, command fleets and settle distant star systems.">
+  <title>Space Expansion</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span aria-hidden="true">✦</span> Space Expansion</div>
+    <nav id="views" aria-label="Views" data-label="views">
+      <button type="button" id="galaxy-tab" data-text="galaxy" aria-pressed="true">Galaxy</button>
+      <button type="button" id="system-tab" data-text="system" aria-pressed="false">System</button>
+      <button type="button" id="menu-button" data-text="menu">Menu</button>
+    </nav>
+  </header>
+
+  <main id="game" hidden>
+    <section class="timebar" aria-label="Time controls" data-label="timeControls">
+      <strong id="year"></strong>
+      <span id="science"></span>
+      <div class="time-buttons">
+        <button type="button" id="pause"></button>
+        <button type="button" id="speed" aria-label="Change speed" data-label="changeSpeed"></button>
+      </div>
+    </section>
+    <section id="galaxy-view" class="galaxy-layout">
+      <div class="map-frame">
+        <div id="galaxy-map" aria-label="Galaxy map" data-label="galaxyMap" role="region">
+          <svg aria-hidden="true"></svg>
+          <div class="markers"></div>
+          <div id="map-preview" class="map-preview" role="tooltip" hidden></div>
+        </div>
+        <div class="map-tools" aria-label="Map controls" data-label="mapControls">
+          <button type="button" id="zoom-out" aria-label="Zoom out" data-label="zoomOut">−</button>
+          <button type="button" id="zoom-in" aria-label="Zoom in" data-label="zoomIn">+</button>
+          <button type="button" id="fit-map" data-text="fitMap">Fit</button>
+        </div>
+        <div class="map-caption" data-text="mapHint"></div>
+      </div>
+      <aside id="inspector" class="panel inspector" aria-label="Selection" data-label="selection"></aside>
+    </section>
+    <section id="system-view" class="panel system-view" hidden></section>
+    <p id="notice" class="notice" role="status" hidden></p>
+  </main>
+
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h1 id="menu-title">Space Expansion</h1>
+    <p data-text="intro"></p>
+    <p id="storage-message" role="status" hidden></p>
+    <label class="field" for="language"><span data-text="language">Language</span>
+      <select id="language">
+        <option value="auto" data-text="autoLanguage">Browser default</option>
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+      </select>
+    </label>
+    <button type="button" id="continue" data-text="continueGame" hidden>Continue game</button>
+    <form id="new-game">
+      <label class="field" for="system-count"><span data-text="systemCount">Star systems</span>
+        <input id="system-count" name="count" type="number" required>
+      </label>
+      <button type="submit" class="primary" data-text="newGame">New game</button>
+    </form>
+  </dialog>
+</body>
+</html>

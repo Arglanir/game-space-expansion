@@ -1,3 +1,9 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : styles.css
+ * Description : Responsive layout, galaxy map, and game interface styling.
+ */
+
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;

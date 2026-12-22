@@ -1,3 +1,11 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : ai.js
+ * Description : Basic and advanced computer opponent behavior.
+ * Main entry point :
+ * - playAi(): Read a faction's observations and issue its development and fleet orders.
+ */
+
 import { conflict } from '../config/conflict.js';
 import { buildings, development, technologies } from '../config/development.js';
 import { gameConfig } from '../config/game.js';

@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : fleets.js
+ * Description : Fleet orders, movement, interceptions, and detection.
+ * Main entry point :
+ * - setCourse(): Validate launch, redirect, stop, and pursuit orders.
+ * - advanceFleets(): Move fleets and resolve arrivals or encounters.
+ * - visibleFleets(): Expose friendly and detected hostile fleets to an observer.
+ */
+
 import { conflict } from '../config/conflict.js';
 import { gameConfig } from '../config/game.js';
 import { shipSpeed, technologyMultiplier } from './development.js';

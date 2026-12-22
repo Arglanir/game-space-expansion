@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : development.js
+ * Description : Economy, population growth, production, and technology effects.
+ * Main entry point :
+ * - systemOutput(): Calculate a system's energy, income, production, and defenses.
+ * - advanceDevelopment(): Grow colonies and advance production and research income.
+ * - develop(): Validate and apply construction, shipbuilding, and research orders.
+ */
+
 import { conflict } from '../config/conflict.js';
 import { buildings, development as config, technologies } from '../config/development.js';
 import { gameConfig } from '../config/game.js';

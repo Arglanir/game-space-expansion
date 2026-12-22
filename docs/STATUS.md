@@ -1,3 +1,9 @@
+<!--
+Copyright : Cédric Mayer, 2026
+File : STATUS.md
+Description : Development progress, playtesting, and maintenance notes.
+-->
+
 # Space Expansion — Handoff
 
 ## Current milestone: playable domination campaign
@@ -26,6 +32,19 @@ To try a campaign, choose at least one opponent in the new-game form. Mixed alte
 
 1. Verify installation and touch gestures on a physical Android device. Playtest the campaign, especially economy pacing, the strength of early defenses and AI difficulty.
 2. Consider time-limited matches and online multiplayer after the campaign has been balanced.
+
+## Browser playtest — December 22, 2026
+
+Two human-versus-basic-AI openings were played through the browser interface (no injected orders), at ×16 with manual pauses. Both were stopped near year 36 before a domination result. The galaxy seeds and homeworld bonuses differ, so the sessions compare two actual maps rather than isolating galaxy size.
+
+- **4 systems, seed `4144116223`:** settled Sirius at year 4.05, then launched 13 ships at Altair from 5.96 light-years away. The estimated trip was 11.93 years; the fleet was destroyed and the AI captured undefended Sirius at year 13.80. Sol's unpowered shipyard left the system at 50% power until a plant was built. Two defenses and renewed ship production stabilized Sol, and a second fleet retook Sirius at year 36.39. At the stop, each side owned two systems; Altair still held 57 ships with an estimated defense of 86 ship equivalents.
+- **16 systems, seed `1301405339`:** settled Altair and Sirius just after year 4, built a scientific station at Rigel around year 9.5, and cleared the pirate raid at Altair at year 20.51 with a reinforcement fleet (four of the eight ships survived). The Rigel lab and exploration income helped reach interstellar speed level 3 by year 22.65. At year 35.81 the player held eight systems, the AI held six, and two were neutral; there had been no direct player–AI combat. The player had about 610 credits and 194 science, with most outposts undefended.
+
+### Recommendations to test
+
+1. **UX:** make arriving fleets, idle colonization fleets and actual attacks or pirate raids actionable via a compact event feed. Offer optional auto-pause on those events and a shortcut to the affected system. Keep estimated enemy movement separate from confirmed intelligence. Show projected energy and resulting output before queuing a building.
+2. **Gameplay:** compare a short-map preset with closer home systems and a clearer warning that colonization consumes the whole default four-ship fleet. On larger maps, test making the basic AI settle its first neutral system while it develops its homeworld. Measure the time to first contact as well as territory at years 10, 20 and 35.
+3. **Rules and balance:** test a smaller scientific station bonus (e.g. ×1.5 instead of ×2) or higher later speed costs before changing both. Keep conquest of undefended colonies quick, but make the trade-off between sending the four-ship minimum and leaving an escort explicit. Re-test multiple seeds before changing default values.
 
 ## Maintenance
 

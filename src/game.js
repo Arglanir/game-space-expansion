@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : game.js
+ * Description : Game setup, save migration, and simulation orchestration.
+ * Main entry point :
+ * - createGame(): Generate a galaxy and place the starting factions.
+ * - advanceGame(): Advance development, movement, combat, and AI turns.
+ * - factionApi(): Bind observations and order submission to a faction.
+ */
+
 import { gameConfig as config } from '../config/game.js';
 import { conflict } from '../config/conflict.js';
 import { distance, makeGalaxy } from './galaxy.js';

@@ -1,3 +1,11 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : map.js
+ * Description : Interactive galaxy map, camera controls, and tactical markers.
+ * Main entry point :
+ * - galaxyMap(): Mount the map and return its rendering and camera controls.
+ */
+
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
 export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }) {

@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : campaign.js
+ * Description : Campaign history, achievement rewards, and domination outcomes.
+ * Main entry point :
+ * - initializeCampaign(): Set up campaign counters, events, and randomness.
+ * - checkAchievements(): Award newly reached milestones to each faction.
+ * - checkVictory(): Detect player defeat and the last surviving faction.
+ */
+
 import { conflict } from '../config/conflict.js';
 
 export function random(state) {

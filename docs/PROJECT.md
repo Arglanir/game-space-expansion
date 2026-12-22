@@ -1,3 +1,9 @@
+<!--
+Copyright : Cédric Mayer, 2026
+File : PROJECT.md
+Description : Product design, client architecture, and automation API reference.
+-->
+
 # Space Expansion — Product and technical design
 
 Space Expansion is a client-side browser strategy game for desktop and Android. Serve it as static files over HTTPS (localhost HTTP also works for development). The service worker installs an offline copy after the first online visit; the web app manifest enables installation on supported Android browsers. There is no server-side game code, build step or third-party dependency. If a third-party dependency is ever needed, reference its CDN directly and verify offline operation after the initial load. No system-wide tooling installation should be required.

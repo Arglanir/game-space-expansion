@@ -1,3 +1,9 @@
+<!--
+Copyright : Cédric Mayer, 2026
+File : RULES.md
+Description : Rules for travel, development, combat, and victory.
+-->
+
 # Space Expansion — Game rules
 
 ## Time and travel

@@ -1,3 +1,12 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : galaxy.js
+ * Description : Seeded generation of star systems and settlement sites.
+ * Main entry point :
+ * - makeGalaxy(): Generate systems, their positions, and their orbiting bodies.
+ * - distance(): Measure the separation between two points in light-years.
+ */
+
 import { gameConfig as config } from '../config/game.js';
 
 const starNames = [

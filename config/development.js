@@ -1,3 +1,9 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : development.js
+ * Description : Building, ship, climate, economy, and research balance settings.
+ */
+
 export const development = {
   startingCredits: 90,
   colonyIncomePerYear: 1,

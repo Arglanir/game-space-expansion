@@ -1,4 +1,14 @@
-const cacheName = 'space-expansion-v7';
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : sw.js
+ * Description : Offline app shell and versioned cache.
+ * Main entry point :
+ * - install listener: Precache all files required for offline play.
+ * - activate listener: Remove obsolete caches and take control of open pages.
+ * - fetch listener: Serve game pages and assets from the current cache.
+ */
+
+const cacheName = 'space-expansion-v8';
 const appShell = [
   './index.html', './styles.css', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png',

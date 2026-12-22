@@ -1,3 +1,9 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : conflict.js
+ * Description : Faction, combat, pirate, AI, and achievement balance settings.
+ */
+
 export const conflict = {
   opponents: { default: 2, max: 5 },
   opponentNames: ['Aster League', 'Crimson Reach', 'Vesper Union', 'Helix Accord', 'Orion Assembly'],

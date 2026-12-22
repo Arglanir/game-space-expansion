@@ -1,3 +1,9 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : game.js
+ * Description : Galaxy size, starting resources, and simulation timing defaults.
+ */
+
 export const gameConfig = {
   secondsPerYear: 30,
   timeSpeeds: [1, 2, 4, 8, 16],
@@ -8,7 +14,7 @@ export const gameConfig = {
   stationShipCost: 6,
   populationGrowthPerYear: 0.22,
   firstVisitScience: 5,
-  systemCount: { min: 5, default: 16, max: 48 },
+  systemCount: { min: 4, default: 16, max: 48 },
   starSpacing: { min: 1, max: 6 },
   populationCapacity: { min: 2, max: 6 },
 };

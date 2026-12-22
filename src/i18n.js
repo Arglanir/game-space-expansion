@@ -1,3 +1,12 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : i18n.js
+ * Description : English and French interface text and localization helpers.
+ * Main entry point :
+ * - resolveLanguage(): Choose a supported language from user and browser preferences.
+ * - translator(): Look up translated labels and substitute their parameters.
+ */
+
 const english = {
   views: 'Views', galaxy: 'Galaxy', system: 'System', menu: 'Menu', timeControls: 'Time controls',
   changeSpeed: 'Change speed', galaxyMap: 'Galaxy map', mapControls: 'Map controls', selection: 'Selection',

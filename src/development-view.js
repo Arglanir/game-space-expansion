@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : development-view.js
+ * Description : System development and research interfaces.
+ * Main entry point :
+ * - renderSystemView(): Build the system's settlement and production controls.
+ * - updateSystemView(): Refresh output, available actions, and production progress.
+ * - renderResearchView(): Build the technology list and upgrade controls.
+ */
+
 import { buildings, development as config, technologies } from '../config/development.js';
 import { gameConfig } from '../config/game.js';
 import { climate, freeSlots, researchCost, shipSpeed, sites, systemOutput, technologyLevel, technologyMultiplier } from './development.js';

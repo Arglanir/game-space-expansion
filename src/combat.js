@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : combat.js
+ * Description : Fleet battles, system sieges, pirate raids, and defense estimates.
+ * Main entry point :
+ * - resolveCombat(): Resolve battles and raids in systems, including conquest.
+ * - skirmish(): Exchange damage between two fleets in contact.
+ * - spawnPirates(): Start a raid when the next campaign event is due.
+ */
+
 import { conflict } from '../config/conflict.js';
 import { random, recordEvent } from './campaign.js';
 import { sites, systemOutput, technologyMultiplier } from './development.js';

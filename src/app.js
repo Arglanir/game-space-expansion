@@ -1,3 +1,13 @@
+/*
+ * Copyright : Cédric Mayer, 2026
+ * File : app.js
+ * Description : Browser entry point, interface wiring, and local saves.
+ * Main entry point :
+ * - enterGame(): Open the galaxy view for a loaded or newly created game.
+ * - tick(): Advance the simulation and refresh the visible interface.
+ * - submit(): Route orders to the simulation and save accepted changes.
+ */
+
 import { gameConfig as config } from '../config/game.js';
 import { conflict } from '../config/conflict.js';
 import { publicSystem } from './combat.js';

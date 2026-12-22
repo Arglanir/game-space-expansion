@@ -14,7 +14,9 @@ import { distance } from './galaxy.js';
 
 const nearest = (from, options) => [...options].sort((a, b) => distance(from, a) - distance(from, b))[0];
 const choose = (options, random) => options[Math.floor(random() * options.length)];
-const emptySite = system => system.bodies.find(body => body.capacity && !body.population);
+const emptySite = system => system.bodies?.find(body => body.capacity && !body.population);
+const settlementCost = system => (system.visited ? emptySite(system) : system.kind === 'star')
+  ? gameConfig.colonyShipCost : gameConfig.stationShipCost;
 
 function settleOutpost(api, system, ships) {
   const body = emptySite(system);
@@ -79,9 +81,9 @@ export function playAi(api, profile, random) {
     if (stillDeveloping && !system.pirates) continue;
     const reserve = conflict.ai.expansionReserve;
     const unclaimed = systems.filter(candidate => !candidate.ownerId && !claimedTargets.has(candidate.id)
-      && ships >= reserve + (emptySite(candidate) ? gameConfig.colonyShipCost : gameConfig.stationShipCost));
+      && ships >= reserve + settlementCost(candidate));
     let target = nearest(system, unclaimed);
-    let count = target && (emptySite(target) ? gameConfig.colonyShipCost : gameConfig.stationShipCost);
+    let count = target && settlementCost(target);
     if (!target && ships >= conflict.ai.attackBatch + reserve) {
       const rivals = systems.filter(candidate => candidate.ownerId && candidate.ownerId !== actorId && !claimedTargets.has(candidate.id));
       if (advanced) {
@@ -105,9 +107,9 @@ export function playAi(api, profile, random) {
   if (!owned.length) {
     for (const fleet of fleets.filter(candidate => !candidate.targetId && !candidate.followId)) {
       const current = byId(fleet.systemId);
-      if (current && (current.ownerId || fleet.shipCount >= (emptySite(current) ? gameConfig.colonyShipCost : gameConfig.stationShipCost))) continue;
+      if (current && (current.ownerId || fleet.shipCount >= settlementCost(current))) continue;
       const options = systems.filter(system => !system.ownerId && system.id !== fleet.systemId
-        && fleet.shipCount >= (emptySite(system) ? gameConfig.colonyShipCost : gameConfig.stationShipCost));
+        && fleet.shipCount >= settlementCost(system));
       const target = nearest(fleet, options) ?? nearest(fleet, systems.filter(system => system.ownerId));
       if (target) api.issue({ type: fleet.systemId ? 'launch' : 'redirect', fleetId: fleet.id, targetId: target.id, shipCount: fleet.shipCount });
     }

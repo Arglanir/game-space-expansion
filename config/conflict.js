@@ -10,6 +10,8 @@ export const conflict = {
   factionColors: ['#ff8b8b', '#ffd56d', '#c49bff', '#72b5ff', '#fba8e8'],
   playerColor: '#52f4c0',
   contactDistance: 0.045,
+  formationDetection: { radius: 0.25, minimumHeadingAlignment: 0.8 },
+  fleetNameLength: 32,
   hitsPerStrengthPerYear: 0.28,
   defenseShipEquivalent: 4,
   priorityTargetWeight: 5,

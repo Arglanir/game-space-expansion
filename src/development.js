@@ -59,6 +59,12 @@ export function climate(body, faction) {
 export const freeSlots = (system, body) => Math.floor(body.population) - body.buildings.length
   - system.buildQueue.filter(job => job.bodyId === body.id).length;
 
+export function bestColonySite(system, faction) {
+  return system.bodies.filter(body => body.capacity && !body.population)
+    .sort((first, second) => climate(second, faction).growth - climate(first, faction).growth
+      || climate(second, faction).capacity - climate(first, faction).capacity || first.orbit - second.orbit)[0];
+}
+
 export function withdrawPopulation(system, body, faction) {
   body.population -= 1;
   if (freeSlots(system, body) >= 0) return;
@@ -98,6 +104,18 @@ export function systemOutput(system, faction) {
   output.shipRate = output.shipyards ? (1 + output.shipRate) * output.power : 0;
   output.defense *= output.power * technologyMultiplier(faction, 'planetaryDefense');
   return output;
+}
+
+export function shipBudget(systems, actorId, faction, system) {
+  const maximum = Math.floor(faction.credits / config.ship.credits);
+  const capacity = site => {
+    const output = systemOutput(site, faction);
+    return output.production * output.shipRate;
+  };
+  const local = system.ownerId === actorId ? capacity(system) : 0;
+  if (!local || !maximum) return { maximum: 0, suggested: 0 };
+  const total = systems.filter(site => site.ownerId === actorId).reduce((sum, site) => sum + capacity(site), 0);
+  return { maximum, suggested: Math.max(1, Math.floor(maximum * local / total)) };
 }
 
 function advanceBuildQueue(system, work) {
@@ -174,7 +192,7 @@ export function develop(state, actorId, order) {
   if (order.type === 'buildShips') {
     if (!systemOutput(system, faction).shipyards) return 'shipyardRequired';
     const count = order.shipCount;
-    if (!Number.isInteger(count) || count < 1 || count > config.ship.maxBatch) return 'invalidShipCount';
+    if (!Number.isSafeInteger(count) || count < 1) return 'invalidShipCount';
     const { credits, work } = config.ship;
     if (faction.credits < credits * count) return 'notEnoughCredits';
     faction.credits -= credits * count;

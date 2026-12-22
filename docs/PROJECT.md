@@ -36,7 +36,8 @@ Space Expansion is a client-side browser strategy game for desktop and Android. 
 | `colonize` | `systemId`, `bodyId`, `source` (`ships` or `population`) |
 | `buildStation` | `systemId` |
 | `construct` | `systemId`, `bodyId` (or the station ID), `building` (`factory`, `lab`, `shipyard`, `powerPlant` or `defense`) |
-| `buildShips` | `systemId`, `shipCount` (positive integer up to the configured batch size) |
+| `buildShips` | `systemId`, `shipCount` (positive integer, limited by available credits) |
+| `renameFleet` | `fleetId`, `name` (trimmed; empty restores the default ID) |
 | `cancelProduction` | `systemId`, `queue` (`building` or `ships`), `index` (zero-based index in the latest observation) |
 | `research` | `technology` (a key from `config/development.js`) |
 

@@ -12,6 +12,7 @@ import { conflict } from '../config/conflict.js';
 import { gameConfig } from '../config/game.js';
 import { shipSpeed, technologyMultiplier } from './development.js';
 import { distance } from './galaxy.js';
+import { recordEvent } from './campaign.js';
 
 export const dockedFleet = (state, actorId, systemId) => state.fleets.find(fleet => fleet.ownerId === actorId && fleet.systemId === systemId);
 
@@ -22,11 +23,36 @@ export function addShips(state, ownerId, system, shipCount) {
     systemId: system.id, targetId: null, followId: null });
 }
 
-export function detectedShips(state, observerId, fleet) {
+function signature(state, observerId, fleet) {
   if (fleet.ownerId === observerId) return fleet.shipCount;
   const detection = technologyMultiplier(state.factions[observerId], 'detection');
   const camouflage = technologyMultiplier(state.factions[fleet.ownerId], 'camouflage');
-  return Math.floor(fleet.shipCount / Math.max(1, camouflage / detection));
+  return fleet.shipCount / Math.max(1, camouflage / detection);
+}
+
+export const comparableVisibility = (state, fleet) => Math.floor(fleet.shipCount / Math.max(1,
+  technologyMultiplier(state.factions[fleet.ownerId], 'camouflage') / technologyMultiplier(state.factions[fleet.ownerId], 'detection')));
+
+function heading(state, fleet, fleets) {
+  const aim = fleet.targetId ? state.systems.find(system => system.id === fleet.targetId)
+    : fleets.find(target => target.id === fleet.followId);
+  const length = aim && distance(fleet, aim);
+  return length ? { x: (aim.x - fleet.x) / length, y: (aim.y - fleet.y) / length } : null;
+}
+
+export function detectedShips(state, observerId, fleet, fleets = state.fleets) {
+  let total = signature(state, observerId, fleet);
+  if (total >= 1 || fleet.systemId) return Math.floor(total);
+  const course = heading(state, fleet, fleets);
+  for (const neighbor of fleets) {
+    if (neighbor.id === fleet.id || neighbor.ownerId !== fleet.ownerId || neighbor.systemId
+      || distance(fleet, neighbor) > conflict.formationDetection.radius) continue;
+    const other = heading(state, neighbor, fleets);
+    const aligned = course && other ? course.x * other.x + course.y * other.y >= conflict.formationDetection.minimumHeadingAlignment : !course && !other;
+    if (aligned) total += signature(state, observerId, neighbor);
+    if (total >= 1) return 1;
+  }
+  return 0;
 }
 
 export function visibleFleets(state, observerId) {
@@ -64,13 +90,14 @@ export function setCourse(state, actorId, fleet, order) {
   if (order.shipCount === fleet.shipCount) Object.assign(fleet, course);
   else {
     fleet.shipCount -= order.shipCount;
-    state.fleets.push({ ...fleet, ...course, id: `f${state.nextFleetId++}`, shipCount: order.shipCount });
+    state.fleets.push({ ...fleet, ...course, id: `f${state.nextFleetId++}`, name: undefined, shipCount: order.shipCount });
   }
   return null;
 }
 
 function removeMergedFleet(state, fleet, replacement) {
   replacement.shipCount += fleet.shipCount;
+  if (!replacement.name && fleet.name) replacement.name = fleet.name;
   for (const follower of state.fleets) {
     if (follower.followId === fleet.id) follower.followId = follower === replacement ? null : replacement.id;
   }
@@ -86,6 +113,7 @@ function dock(state, fleet, system) {
   const resident = dockedFleet(state, fleet.ownerId, system.id);
   if (resident) removeMergedFleet(state, fleet, resident);
   else Object.assign(fleet, { x: system.x, y: system.y, systemId: system.id, targetId: null, followId: null });
+  recordEvent(state, 'arrivalEvent', fleet.ownerId, { systemId: system.id, fleetId: resident?.id ?? fleet.id });
 }
 
 function toward(from, target, travel) {
@@ -109,7 +137,7 @@ function meetingTime(from, target, velocity, speed) {
   return Math.min(...times.filter(time => time >= 0));
 }
 
-function pursuitPoint(state, fleet, target, destination, speed) {
+export function pursuitPoint(state, fleet, target, destination, speed) {
   if (!destination || distance(target, destination) === 0) return target;
   const duration = distance(target, destination) / shipSpeed(state.factions[target.ownerId]);
   const velocity = { x: (destination.x - target.x) / duration, y: (destination.y - target.y) / duration };
@@ -128,12 +156,13 @@ function contact(before, fleet, originalTarget, target) {
 }
 
 export function advanceFleets(state, years, skirmish) {
-  const before = new Map(state.fleets.map(fleet => [fleet.id, { ...fleet }]));
+  const positions = state.fleets.map(fleet => ({ ...fleet }));
+  const before = new Map(positions.map(fleet => [fleet.id, fleet]));
   const destinations = new Map(state.systems.map(system => [system.id, system]));
   for (const fleet of state.fleets) {
     const speed = shipSpeed(state.factions[fleet.ownerId]);
     const target = before.get(fleet.followId);
-    if (fleet.followId && (!target || !detectedShips(state, fleet.ownerId, target))) fleet.followId = null;
+    if (fleet.followId && (!target || (!target.systemId && !detectedShips(state, fleet.ownerId, target, positions)))) fleet.followId = null;
     const targetCourse = target && (destinations.get(target.targetId) ?? before.get(target.followId));
     const aim = fleet.followId ? pursuitPoint(state, fleet, target, targetCourse, speed)
       : destinations.get(fleet.targetId);

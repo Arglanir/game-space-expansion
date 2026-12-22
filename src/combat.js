@@ -36,9 +36,15 @@ export function publicSystem(state, observerId, system) {
     / technologyMultiplier(state.factions[observerId], 'fleetStrength');
   const occupiers = state.fleets.filter(fleet => fleet.systemId === system.id && fleet.ownerId !== system.ownerId && fleet.shipCount > 0)
     .map(fleet => ({ ownerId: fleet.ownerId, shipCount: fleet.shipCount }));
-  const publicFields = { garrison, defenseEstimate, occupiers };
+  const visited = system.ownerId === observerId || state.factions[observerId].visited.includes(system.id);
+  const population = sites(system).reduce((total, body) => total + body.population, 0);
+  const publicFields = { garrison, defenseEstimate, occupiers, visited, population };
   if (system.ownerId === observerId) return { ...system, ...publicFields };
   const { buildQueue, shipQueue, ...visibleSystem } = system;
+  if (!visited) {
+    delete visibleSystem.bodies;
+    delete visibleSystem.station;
+  }
   return { ...visibleSystem, ...publicFields };
 }
 
@@ -88,6 +94,10 @@ export function resolveCombat(state, years) {
     const defense = () => systemOutput(system, state.factions[system.ownerId]).defense * conflict.defenseShipEquivalent;
     const defender = local.find(fleet => fleet.ownerId === system.ownerId);
     const attacker = local.find(fleet => fleet.ownerId !== system.ownerId);
+    if (attacker && system.siegeOwnerId !== system.ownerId) {
+      recordEvent(state, 'attackEvent', system.ownerId, { systemId: system.id, attackerId: attacker.ownerId });
+    }
+    system.siegeOwnerId = attacker ? system.ownerId : null;
     if (attacker) {
       const guarding = defense() + (defender ? fleetStrength(state, defender) : 0);
       if (guarding) {

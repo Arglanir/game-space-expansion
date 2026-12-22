@@ -13,6 +13,7 @@ Description : Rules for travel, development, combat, and victory.
 - A player can launch part of a stationed fleet toward another system and can redirect or stop a traveling fleet. A fleet can intercept an enemy fleet or rendezvous with a friendly fleet. A pursuit recalculates its meeting point when the target changes course; losing detection of an enemy target stops the pursuing fleet.
 - If the target cannot be reached before its current destination, the pursuer heads toward that destination. Friendly fleets merge on contact; hostile fleets fight while in contact. An intercepted fleet that reaches a system can be followed into orbit, where the system combat rules apply.
 - System ownership and public statistics are visible. Enemy technologies are private. Camouflage divides the displayed enemy ship count; a result below one hides the fleet. Detection reduces the effect of camouflage. The public defense estimate expresses a system's strength in equivalent ships using the observer's technologies.
+- Worlds, buildings and local bonuses are hidden until the first visit. Closely spaced fleets of a single faction with compatible headings contribute to the detection of otherwise hidden contacts; a detected formation does not merge its fleets or change combat strength.
 
 ## Colonies and stations
 

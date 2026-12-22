@@ -13,7 +13,7 @@ import { conflict } from '../config/conflict.js';
 import { distance, makeGalaxy } from './galaxy.js';
 import { advanceDevelopment, develop, freeSlots, initializeDevelopment, makeStation, withdrawPopulation } from './development.js';
 import { playAi } from './ai.js';
-import { checkAchievements, checkVictory, initializeCampaign, isActive, random } from './campaign.js';
+import { checkAchievements, checkVictory, initializeCampaign, isActive, random, recordEvent } from './campaign.js';
 import { publicSystem, resolveCombat, skirmish, spawnPirates } from './combat.js';
 import { addShips, advanceFleets, dockedFleet, setCourse, visibleFleets } from './fleets.js';
 
@@ -138,6 +138,7 @@ function settle(state, actorId, order) {
     const history = state.factions[actorId].colonized;
     if (!history.includes(system.id)) history.push(system.id);
     system.ownerId = actorId;
+    recordEvent(state, 'colonizationEvent', actorId, { systemId: system.id });
   }
   if (station) system.station = makeStation(system);
   else body.population = 1;
@@ -155,6 +156,13 @@ function executeOrder(state, actorId, order) {
       if (!fleet) return fail('invalidFleet');
       const error = setCourse(state, actorId, fleet, order);
       return error ? fail(error) : success;
+    }
+    case 'renameFleet': {
+      const fleet = state.fleets.find(candidate => candidate.id === order.fleetId && candidate.ownerId === actorId);
+      if (!fleet) return fail('invalidFleet');
+      if (typeof order.name !== 'string' || order.name.trim().length > conflict.fleetNameLength) return fail('invalidFleetName');
+      fleet.name = order.name.trim() || undefined;
+      return success;
     }
     case 'colonize':
     case 'buildStation':

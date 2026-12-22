@@ -13,7 +13,7 @@ export const development = {
   buildingProductionShare: 0.5,
   bodyBonusMultiplier: 1.25,
   scientificStationMultiplier: 2,
-  ship: { credits: 5, work: 2, maxBatch: 50 },
+  ship: { credits: 5, work: 2 },
   climate: {
     byOrbit: [0.7, 0, -0.45, -0.85, -1],
     adaptationRetention: 0.7,

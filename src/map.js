@@ -8,7 +8,7 @@
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 
-export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }) {
+export function galaxyMap(viewport, { select, previewSystem, dragSource, dropOrder }) {
   const routes = viewport.querySelector('svg');
   const markers = viewport.querySelector('.markers');
   const pointers = new Map();
@@ -21,6 +21,10 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
   let longPress;
   let suppressClick = false;
   let dragged = false;
+  let draggingFleet;
+  let routePoints;
+  const courseLine = document.createElementNS(svgNamespace, 'line');
+  courseLine.classList.add('selected-course');
 
   function project(point) {
     return {
@@ -35,20 +39,24 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
     element.style.top = `${y}px`;
   }
 
+  function lineBetween(line, start, finish) {
+    const from = project(start);
+    const to = project(finish);
+    line.setAttribute('x1', from.x);
+    line.setAttribute('y1', from.y);
+    line.setAttribute('x2', to.x);
+    line.setAttribute('y2', to.y);
+  }
+
   function draw() {
     viewport.classList.toggle('map-detailed', camera.scale >= 35);
     for (const { system, button, route, neighbor } of systemMarkers.values()) {
       position(button, system);
-      if (route) {
-        const from = project(system);
-        const to = project(neighbor);
-        route.setAttribute('x1', from.x);
-        route.setAttribute('y1', from.y);
-        route.setAttribute('x2', to.x);
-        route.setAttribute('y2', to.y);
-      }
+      if (route) lineBetween(route, system, neighbor);
     }
     for (const { fleet, button } of fleetMarkers.values()) position(button, fleet);
+    courseLine.toggleAttribute('hidden', !routePoints);
+    if (routePoints) lineBetween(courseLine, ...routePoints);
   }
 
   function fit() {
@@ -88,7 +96,7 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
       const label = document.createElement('span');
       label.textContent = system.name;
       button.append(label);
-      button.addEventListener('click', () => selectSystem(system.id));
+      button.addEventListener('click', event => pick(event, system.id));
       button.addEventListener('pointerenter', event => {
         if (event.pointerType === 'mouse' && !pointers.size) previewSystem(system.id, button);
       });
@@ -100,21 +108,38 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
       if (route) routes.append(route);
       return [system.id, { system, button, route, neighbor }];
     }));
+    routes.append(courseLine);
+    routePoints = null;
     fit();
   }
 
-  function update(fleets, selection, { describeFleet, hasRoom, color, danger, playerId }) {
+  function nearby(clientX, clientY) {
+    const rect = viewport.getBoundingClientRect();
+    return [...systems, ...Array.from(fleetMarkers.values(), entry => entry.fleet)]
+      .map(item => {
+        const point = project(item);
+        return { id: item.id, distance: Math.hypot(clientX - rect.left - point.x, clientY - rect.top - point.y) };
+      }).filter(item => item.distance <= 28).sort((a, b) => a.distance - b.distance).map(item => item.id);
+  }
+
+  function pick(event, id) {
+    const options = event.detail ? nearby(event.clientX, event.clientY) : [];
+    select([id, ...options.filter(candidate => candidate !== id)]);
+  }
+
+  function update(fleets, selection, { describeFleet, fleetLabel, hasRoom, color, danger, playerId, visited, course }) {
     for (const system of systems) {
       const { button } = systemMarkers.get(system.id);
       button.classList.toggle('owned', system.ownerId === playerId);
       button.classList.toggle('scientific', system.kind !== 'star');
       button.classList.toggle('has-room', hasRoom(system));
       button.classList.toggle('danger', danger(system));
+      button.classList.toggle('unvisited', !visited(system));
       button.style.setProperty('--faction-color', color(system.ownerId));
       button.setAttribute('aria-pressed', String(selection === system.id));
     }
 
-    const travelling = fleets.filter(fleet => !fleet.systemId);
+    const travelling = fleets.filter(fleet => !fleet.systemId || fleet.ownerId === playerId);
     const visibleIds = new Set(travelling.map(fleet => fleet.id));
     for (const [id, { button }] of fleetMarkers) {
       if (visibleIds.has(id)) continue;
@@ -127,19 +152,24 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'fleet';
-        button.addEventListener('click', () => selectFleet(fleet.id));
+        button.dataset.fleetId = fleet.id;
+        button.addEventListener('click', event => pick(event, fleet.id));
         markers.append(button);
         entry = { fleet, button };
         fleetMarkers.set(fleet.id, entry);
       }
       const { button } = entry;
       entry.fleet = fleet;
-      button.textContent = `▲ ${fleet.shipCount}`;
+      button.classList.toggle('docked', Boolean(fleet.systemId));
+      button.textContent = `▲ ${fleet.shipCount}${selection === fleet.id ? ` · ${fleetLabel(fleet)}` : ''}`;
       button.style.setProperty('--faction-color', color(fleet.ownerId));
       button.setAttribute('aria-label', describeFleet(fleet));
       button.setAttribute('aria-pressed', String(selection === fleet.id));
       position(button, fleet);
     }
+    routePoints = course;
+    courseLine.toggleAttribute('hidden', !course);
+    if (course) lineBetween(courseLine, ...course);
   }
 
   viewport.addEventListener('wheel', event => {
@@ -153,6 +183,8 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     clearTimeout(longPress);
     if (pointers.size === 2) {
+      draggingFleet = undefined;
+      viewport.classList.remove('dragging-order');
       dragged = true;
       previewSystem(null);
       return;
@@ -161,7 +193,8 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
     suppressClick = false;
     pointerStart = pointers.get(event.pointerId);
     const marker = event.target.closest('[data-system-id]');
-    if (marker && event.pointerType !== 'mouse') {
+    draggingFleet = dragSource(event.target.closest('[data-fleet-id]')?.dataset.fleetId ?? marker?.dataset.systemId);
+    if (marker && !draggingFleet && event.pointerType !== 'mouse') {
       longPress = setTimeout(() => {
         suppressClick = true;
         previewSystem(marker.dataset.systemId, marker);
@@ -182,6 +215,10 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
     clearTimeout(longPress);
     previewSystem(null);
     viewport.setPointerCapture(event.pointerId);
+    if (draggingFleet) {
+      viewport.classList.add('dragging-order');
+      return;
+    }
 
     const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
     const panFactor = other ? 0.5 : 1;
@@ -198,8 +235,14 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
   });
 
   function release(event) {
+    if (!pointers.has(event.pointerId)) return;
     pointers.delete(event.pointerId);
     clearTimeout(longPress);
+    if (event.type === 'pointerup' && dragged && draggingFleet) {
+      dropOrder(draggingFleet, nearby(event.clientX, event.clientY));
+    }
+    draggingFleet = undefined;
+    viewport.classList.remove('dragging-order');
   }
 
   window.addEventListener('pointerup', release);
@@ -210,5 +253,10 @@ export function galaxyMap(viewport, { selectSystem, selectFleet, previewSystem }
   viewport.addEventListener('contextmenu', event => event.preventDefault());
   new ResizeObserver(draw).observe(viewport);
 
-  return { mount, update, fit, zoom, draw };
+  function center(point) {
+    Object.assign(camera, { x: point.x, y: point.y });
+    draw();
+  }
+
+  return { mount, update, fit, zoom, draw, center };
 }

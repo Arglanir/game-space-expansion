@@ -30,6 +30,8 @@ To try a campaign, choose at least one opponent in the new-game form. Mixed alte
 
 ## Next milestones
 
+Android follow-up: verify touch target cycling, drag-and-drop, panning and pinching on a physical Android device. Tune engagement distances and the experimental formation rules across several maps before changing the general balance.
+
 1. Verify installation and touch gestures on a physical Android device. Playtest the campaign, especially economy pacing, the strength of early defenses and AI difficulty.
 2. Consider time-limited matches and online multiplayer after the campaign has been balanced.
 
@@ -45,6 +47,14 @@ Two human-versus-basic-AI openings were played through the browser interface (no
 1. **UX:** make arriving fleets, idle colonization fleets and actual attacks or pirate raids actionable via a compact event feed. Offer optional auto-pause on those events and a shortcut to the affected system. Keep estimated enemy movement separate from confirmed intelligence. Show projected energy and resulting output before queuing a building.
 2. **Gameplay:** compare a short-map preset with closer home systems and a clearer warning that colonization consumes the whole default four-ship fleet. On larger maps, test making the basic AI settle its first neutral system while it develops its homeworld. Measure the time to first contact as well as territory at years 10, 20 and 35.
 3. **Rules and balance:** test a smaller scientific station bonus (e.g. ×1.5 instead of ×2) or higher later speed costs before changing both. Keep conquest of undefended colonies quick, but make the trade-off between sending the four-ship minimum and leaving an escort explicit. Re-test multiple seeds before changing default values.
+
+## Android feedback implementation
+
+- The galaxy fills the available viewport, with a bottom command bar that follows the selection. Repeated taps and arrows cycle overlapping markers. Launch and interception support either tapping a map target or dragging from a selected friendly marker. Friendly course lines and order previews show movement and expected ship commitments.
+- The ship sliders show affordable quantities and cost; the starting quantity shares the current budget in proportion to each yard system's effective naval production. Colonization shortcuts preview the fastest-growing site and ships consumed. Construction previews include queued work when forecasting future energy and output.
+- Added owned-system navigation, a named fleet roster with totals and recentering, a separate journal with settlement and next-milestone information, and actionable alerts with optional auto-pause. First-visit fog hides worlds and structures in both the UI and faction observations while preserving public summary statistics.
+- Experimental formation detection adds signatures for nearby fleets of the same faction on aligned headings (or both stopped) before deciding whether a sub-threshold fleet remains hidden. Revealed small fleets remain separate contacts. Verified in Chromium with close, separated, opposite-heading and redirected fleets.
+- Played a ten-system game against one basic AI in Chromium (seed `445714028`). Claimed Sirius from its arrival alert around year 4.76, named the Sol garrison Aurore, previewed a second launch via drag, and queued eight ships from the galaxy command bar. At year 12 the pirate alert paused the game and reopened Sol; its 18-ship garrison cleared the raid. Left the game paused at year 14.97. Also checked a 390 px-wide viewport, API fog and name permissions, and an affordable 70-ship batch. Physical touch validation remains open.
 
 ## Maintenance
 

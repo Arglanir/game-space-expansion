@@ -64,7 +64,7 @@ export function renderSystemView(container, system, actorId, text) {
     ${owned ? `<section class="production-panel">
       <h2>${text('productionQueues')}</h2>
       <form id="ship-order"><label class="field" for="ship-batch">${text('shipBatch')}
-        <input id="ship-batch" type="number" min="1" max="${config.ship.maxBatch}" value="1" required>
+        <input id="ship-batch" type="range" min="1" max="1" value="1" required>
       </label><button type="submit">${text('queueShips')}</button><span class="muted ship-cost"></span></form>
       <div class="queues"></div>
     </section>` : ''}`;
@@ -96,7 +96,7 @@ function updateQueues(container, system, text, percent, output) {
   }
 }
 
-export function updateSystemView(container, system, faction, ships, donor, { text, format, percent, alert, contested }) {
+export function updateSystemView(container, system, faction, ships, donor, { text, format, percent, alert, contested, budget }) {
   const owned = Boolean(faction);
   const output = systemOutput(system, faction);
   container.querySelector('.system-summary').textContent = text('systemProduction', {
@@ -128,7 +128,14 @@ export function updateSystemView(container, system, faction, ships, donor, { tex
     if (form) {
       const select = form.querySelector('select');
       form.querySelector('button').disabled = freeSlots(system, body) < 1 || faction.credits < buildings[select.value].credits;
-      form.querySelector('.building-effect').textContent = text(`${select.value}Effect`);
+      const projected = structuredClone(system);
+      for (const job of [...system.buildQueue, { bodyId: body.id, building: select.value }]) {
+        sites(projected).find(site => site.id === job.bodyId)?.buildings.push(job.building);
+      }
+      const next = systemOutput(projected, faction);
+      form.querySelector('.building-effect').textContent = `${text(`${select.value}Effect`)} · ${text('energyPreview', {
+        supply: format(next.supply), demand: format(next.demand), power: percent(next.power), work: format(next.production),
+      })}`;
     }
     const settleShips = row.querySelector('[data-action="settle-ships"]');
     if (settleShips) settleShips.disabled = contested || ships < gameConfig.colonyShipCost;
@@ -139,10 +146,13 @@ export function updateSystemView(container, system, faction, ships, donor, { tex
   if (station) station.disabled = contested || ships < gameConfig.stationShipCost;
   if (!owned) return;
   const batch = container.querySelector('#ship-batch');
+  batch.max = Math.max(1, budget.maximum);
+  if (!batch.dataset.adjusted) batch.value = budget.suggested || 1;
+  batch.disabled = !budget.maximum;
   const shipCost = batch.valueAsNumber * config.ship.credits;
   container.querySelector('#ship-order button').disabled = !output.shipyards || !batch.validity.valid || faction.credits < shipCost;
   container.querySelector('.ship-cost').textContent = output.shipyards
-    ? text('shipCost', { value: config.ship.credits }) : text('shipyardRequired');
+    ? budget.maximum ? text('buildPreview', { count: batch.value, credits: shipCost }) : text('notEnoughCredits') : text('shipyardRequired');
   updateQueues(container, system, text, percent, output);
 }
 

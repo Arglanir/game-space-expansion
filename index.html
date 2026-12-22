@@ -7,7 +7,7 @@ Description : Game shell, navigation, campaign views, and setup form.
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a1120">
   <meta name="description" content="Explore a galaxy, command fleets and settle distant star systems.">
   <title>Space Expansion</title>
@@ -40,7 +40,7 @@ Description : Game shell, navigation, campaign views, and setup form.
     <section id="outcome" class="panel outcome" aria-live="polite" hidden>
       <p id="outcome-message"></p><button id="continue-campaign" type="button" data-text="continueCampaign">Continue playing</button>
     </section>
-    <section id="galaxy-view" class="galaxy-layout">
+    <section id="galaxy-view">
       <div class="map-frame">
         <div id="galaxy-map" aria-label="Galaxy map" data-label="galaxyMap" role="region">
           <svg aria-hidden="true"></svg>
@@ -52,13 +52,19 @@ Description : Game shell, navigation, campaign views, and setup form.
           <button type="button" id="zoom-in" aria-label="Zoom in" data-label="zoomIn">+</button>
           <button type="button" id="fit-map" data-text="fitMap">Fit</button>
         </div>
-        <div class="map-caption" data-text="mapHint"></div>
       </div>
       <aside id="inspector" class="panel inspector" aria-label="Selection" data-label="selection"></aside>
+      <div id="command-bar" class="command-bar" aria-label="Commands" data-label="commands"></div>
     </section>
     <section id="system-view" class="panel system-view" hidden></section>
     <section id="research-view" class="panel" hidden></section>
-    <details id="campaign-log" class="panel campaign-log"><summary data-text="campaignLog">Campaign log</summary><ol id="campaign-events"></ol></details>
+    <section id="fleets-view" class="panel" hidden></section>
+    <section id="journal-view" class="panel campaign-log" hidden>
+      <h1 data-text="campaignLog">Campaign log</h1><ol id="campaign-events"></ol>
+    </section>
+    <div id="event-alert" class="event-alert" hidden><span id="event-text" role="status"></span>
+      <button type="button" id="event-open" data-text="showEvent">Open</button>
+      <button type="button" id="event-dismiss" aria-label="Dismiss" data-label="dismiss">×</button></div>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
 
@@ -74,6 +80,11 @@ Description : Game shell, navigation, campaign views, and setup form.
       </select>
     </label>
     <button type="button" id="continue" data-text="continueGame" hidden>Continue game</button>
+    <div id="game-menu-links" class="actions" hidden>
+      <button type="button" id="fleets-tab" data-text="fleetMenu">Fleets</button>
+      <button type="button" id="journal-tab" data-text="campaignLog">Campaign log</button>
+      <label><input type="checkbox" id="auto-pause"> <span data-text="autoPauseEvents">Pause on arrivals, attacks and raids</span></label>
+    </div>
     <form id="new-game">
       <label class="field" for="system-count"><span data-text="systemCount">Star systems</span>
         <input id="system-count" name="count" type="number" required>

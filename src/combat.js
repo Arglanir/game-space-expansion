@@ -39,12 +39,9 @@ export function publicSystem(state, observerId, system) {
   const visited = system.ownerId === observerId || state.factions[observerId].visited.includes(system.id);
   const population = sites(system).reduce((total, body) => total + body.population, 0);
   const publicFields = { garrison, defenseEstimate, occupiers, visited, population };
-  if (system.ownerId === observerId) return { ...system, ...publicFields };
-  const { buildQueue, shipQueue, ...visibleSystem } = system;
-  if (!visited) {
-    delete visibleSystem.bodies;
-    delete visibleSystem.station;
-  }
+  const { buildQueue, shipQueue, nextStationNumber, bodies, stations, ...visibleSystem } = system;
+  if (visited) Object.assign(visibleSystem, { bodies, stations, station: stations[0] ?? null });
+  if (system.ownerId === observerId) Object.assign(visibleSystem, { buildQueue, shipQueue });
   return { ...visibleSystem, ...publicFields };
 }
 
@@ -57,10 +54,12 @@ function removeTarget(state, system, defender) {
       targets.push({ weight: type === 'defense' ? priority : 1, remove: () => body.buildings.splice(index, 1) });
     }
   }
-  if (system.station) targets.push({ weight: 1, remove: () => {
-    system.buildQueue = system.buildQueue.filter(job => job.bodyId !== system.station.id);
-    system.station = null;
-  } });
+  for (const [index, station] of system.stations.entries()) {
+    targets.push({ weight: 1, remove: () => {
+      system.buildQueue = system.buildQueue.filter(job => job.bodyId !== station.id);
+      system.stations.splice(index, 1);
+    } });
+  }
   const total = targets.reduce((sum, target) => sum + target.weight, 0);
   if (!total) return;
   let roll = random(state) * total;
@@ -108,7 +107,7 @@ export function resolveCombat(state, years) {
       }
       if (attacker.shipCount && !defender?.shipCount && !defense()) capture(state, system, attacker.ownerId);
     }
-    if (!system.station && !system.bodies.some(body => body.population > 0)) {
+    if (!system.stations.length && !system.bodies.some(body => body.population > 0)) {
       system.ownerId = null;
       system.shipQueue = [];
     }

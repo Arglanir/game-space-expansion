@@ -4,7 +4,7 @@ File : RULES.md
 Description : Rules for travel, development, combat, and victory.
 -->
 
-# Space Expansion — Game rules
+# Space Expansionist — Game rules
 
 ## Time and travel
 
@@ -20,7 +20,7 @@ Description : Rules for travel, development, combat, and victory.
 - Planets, moons and asteroids can be settled. Population grows linearly up to the current capacity. Whole population points unlock building slots. Natural bodies normally have a base capacity of 2–6 slots; a new colony starts at 1 population and one unlocked slot. Climate and adaptation research affect capacity and growth.
 - In an unclaimed system, the player selects a body after arrival and spends a configurable number of ships to create its first population point. Ships can likewise be spent to colonize another body in a controlled system. The fleet stays available until the player confirms the action.
 - A controlled system can instead settle an empty body by transferring 1 population from an existing colony. Prefer the colony with the most unused building slots, breaking ties by greatest population. If no colony has a free slot, take population from the most populated colony and remove its last-built building; if the lost slot is reserved by queued construction, cancel and refund that order instead. The lost slot must be unlocked again before it can be rebuilt. A donor must retain a population point so this action does not abandon a colony.
-- A station costs a configurable number of ships. It has 1 population and one building slot and generates just enough energy to power that slot. It can be destroyed in combat and counts as a building for that purpose. Stations let players claim systems without natural settlement sites.
+- A system can hold several stations. Building one costs the base price in ships multiplied by the resulting number of standing stations: 6, 12, 18, and so on by default. Each has 1 population and one building slot and generates just enough energy to power that slot. Stations can be destroyed independently in combat and let players claim systems without natural settlement sites.
 - The first visit to any system grants science to the visiting faction. Nebulae, supernova remnants, black holes and other scientific systems (which can include unusual binary stars) can have a science bonus. A station claims a scientific system and can benefit from its bonus.
 
 ## Economy and research
@@ -36,6 +36,7 @@ Description : Rules for travel, development, combat, and victory.
 - Invaders fight at system scale. Local ships and defenses counterattack; fleet losses and damage to defenses and other buildings happen progressively and are random. Defenses and local ships are more likely targets than other buildings. Larger forces deal damage more quickly. If the defenders have neither defenses nor local ships left and attackers survive, the entire system changes hands.
 - Rival fleets in an unclaimed system fight before either can settle it. Conquest preserves surviving structures and colonies but clears the previous owner's paid construction and ship orders. A station destroyed during a siege can leave the system unclaimed.
 - Domination is won when every opponent has neither a system nor a fleet. The player can keep playing after victory. A later time-limited mode could rank players by total population or by a victory score including science and income.
+- Campaign tutorials use fixed maps and individual victory conditions, with no pirate raids. The best time for each scenario records elapsed game years at victory.
 
 ## Achievements
 

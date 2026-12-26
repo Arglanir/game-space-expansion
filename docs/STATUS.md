@@ -4,7 +4,7 @@ File : STATUS.md
 Description : Development progress, playtesting, and maintenance notes.
 -->
 
-# Space Expansion — Handoff
+# Space Expansionist — Handoff
 
 ## Current milestone: playable domination campaign
 

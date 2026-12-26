@@ -4,17 +4,17 @@ File : PROJECT.md
 Description : Product design, client architecture, and automation API reference.
 -->
 
-# Space Expansion — Product and technical design
+# Space Expansionist — Product and technical design
 
-Space Expansion is a client-side browser strategy game for desktop and Android. Serve it as static files over HTTPS (localhost HTTP also works for development). The service worker installs an offline copy after the first online visit; the web app manifest enables installation on supported Android browsers. There is no server-side game code, build step or third-party dependency. If a third-party dependency is ever needed, reference its CDN directly and verify offline operation after the initial load. No system-wide tooling installation should be required.
+Space Expansionist is a client-side browser strategy game for desktop and Android. Serve it as static files over HTTPS (localhost HTTP also works for development). The service worker installs an offline copy after the first online visit; the web app manifest enables installation on supported Android browsers. There is no server-side game code, build step or third-party dependency. If a third-party dependency is ever needed, reference its CDN directly and verify offline operation after the initial load. No system-wide tooling installation should be required.
 
 ## Views and controls
 
 - **Galaxy:** pan by dragging, zoom by mouse wheel, pinch or zoom controls, and select a system to inspect it. Ownership uses color (with text where details are shown). Traveling fleets are colored triangles with ship counts. Hover or long-press to inspect population, defenses and fleets. Offer a button for choosing how many ships to send, and optionally a long-press drag shortcut. Highlight owned systems with free construction or settlement opportunities. Provide fleet order indicators and controls for redirects, stops, interception and friendly rendezvous.
 - **System:** a scrollable list in order of distance from the star. Show moons next to their parent and include asteroids and gas giants. Present climate, population, slots, energy, bonuses and construction actions. Gas giants can have settlable moons. Use saturated, procedurally colored planets and single-color building icons with distinct silhouettes so color is not required to tell buildings apart.
 - **Research:** show all technology lines, current levels, costs and upgrade actions. Galaxy, system and research share time controls.
-- **Menu:** resume the current save, create a game, and set the language. A complete new-game form includes system count, enemy count and difficulty. Preserve one current game locally.
-- **Campaign:** the shared campaign log lists captures, lost systems, pirate events and achieved milestones. The outcome panel pauses the game when the player wins or loses and offers to continue.
+- **Menu:** resume the current save, read the rules and visual guide, or open Settings for language and automatic pauses. New Game offers Custom (system count, opponent count and difficulty) and five replayable Campaign tutorials. Keep one current game and an independent best time for each scenario in local storage.
+- **Campaign:** each tutorial uses a fixed map and a specific objective. Scores use elapsed simulation years at completion, independent of the speed setting. The shared campaign log lists captures, lost systems, pirate events and achieved milestones. The outcome panel pauses the game when the player wins or loses and offers to continue.
 
 ## Architecture
 
@@ -26,6 +26,8 @@ Space Expansion is a client-side browser strategy game for desktop and Android. 
 ## Automation API
 
 `observe()` returns `null` before a game is loaded. Otherwise it returns the acting faction's data, simulation time and speed, public faction identities and systems, the acting faction's fleets, detected enemy fleets, recent events for the acting faction and the campaign outcome. Enemy technologies and queues are excluded. Enemy fleets in space expose position and detected ship count but omit their orders. System estimates and fleets in orbit are public. An own fleet has a `systemId` when docked, a `targetId` on a system flight, a `followId` when pursuing, and none of these when stopped in space. `issue(order)` returns `{ ok: true }` or `{ ok: false, error }` with an English machine-readable error key. The same orders work when time is paused.
+
+Visited systems expose a `stations` array. The legacy `station` field points to the first standing station, or is `null` when there are none. Use individual station IDs for building orders.
 
 | Order type | Additional fields |
 | --- | --- |

@@ -11,34 +11,43 @@
 import { gameConfig as config } from '../config/game.js';
 import { conflict } from '../config/conflict.js';
 import { distance, makeGalaxy } from './galaxy.js';
-import { advanceDevelopment, develop, freeSlots, initializeDevelopment, makeStation, withdrawPopulation } from './development.js';
+import { advanceDevelopment, develop, freeSlots, initializeDevelopment, makeStation, stationCost, withdrawPopulation } from './development.js';
 import { playAi } from './ai.js';
 import { checkAchievements, checkVictory, initializeCampaign, isActive, random, recordEvent } from './campaign.js';
 import { publicSystem, resolveCombat, skirmish, spawnPirates } from './combat.js';
 import { addShips, advanceFleets, dockedFleet, setCourse, visibleFleets } from './fleets.js';
+import { makeScenarioSystems, scenarios } from './scenarios.js';
 
 export { dockedFleet } from './fleets.js';
 
 export const playerId = 'player';
-export const saveVersion = 3;
+export const saveVersion = 4;
 
 export function maxOpponents(count) {
   return Math.min(conflict.opponents.max, count - Math.floor(count / 5) - 1);
 }
 
-export function createGame({ count, seed, opponents = 0, difficulty = 'mixed' }) {
-  const systems = makeGalaxy(count, seed);
-  const home = systems[0];
-  const state = {
+function newGameState(systems, seed) {
+  return {
     version: saveVersion, seed, year: 0, speed: 1, paused: false, nextFleetId: 1,
     factions: {}, systems, fleets: [],
   };
+}
+
+function addFaction(state, home, id, name, color, profile) {
+  state.factions[id] = { name, color, profile, homeId: home.id, science: 0, visited: [home.id] };
+}
+
+export function createGame({ count, seed, opponents = 0, difficulty = 'mixed' }) {
+  const systems = makeGalaxy(count, seed);
+  const home = systems[0];
+  const state = newGameState(systems, seed);
   const homes = [];
   function place(system, ownerId, name, color, profile) {
     homes.push(system);
     system.ownerId = ownerId;
     system.bodies[0].population = config.startingPopulation;
-    state.factions[ownerId] = { name, color, profile, homeId: system.id, science: 0, visited: [system.id] };
+    addFaction(state, system, ownerId, name, color, profile);
     addShips(state, ownerId, system, config.startingShips);
   }
   place(home, playerId, null, conflict.playerColor, null);
@@ -56,9 +65,38 @@ export function createGame({ count, seed, opponents = 0, difficulty = 'mixed' })
   return state;
 }
 
+export function createScenario(id) {
+  if (!Object.hasOwn(scenarios, id)) return null;
+  const scenario = scenarios[id];
+  const systems = makeScenarioSystems(scenario);
+  const state = newGameState(systems, scenario.seed);
+  state.scenario = { id };
+  addFaction(state, systems[0], playerId, null, conflict.playerColor, null);
+  const rivalHome = systems.find(system => system.ownerId === 'r1');
+  if (rivalHome) {
+    addFaction(state, rivalHome, 'r1', conflict.opponentNames[0], conflict.factionColors[0], null);
+    state.factions.r1.visited = systems.filter(system => system.ownerId === 'r1').map(system => system.id);
+  }
+  initializeDevelopment(state, []);
+  for (const [index, system] of systems.entries()) {
+    for (const [orbit, body] of system.bodies.entries()) {
+      const { buildings, temperature } = scenario.systems[index].worlds[orbit];
+      Object.assign(body, { buildings: [...buildings], temperature, bonusType: null });
+    }
+  }
+  initializeCampaign(state);
+  for (const { ownerId, shipCount, targetId, offset: [x, y] } of scenario.flights ?? []) {
+    const target = systems.find(system => system.id === targetId);
+    state.fleets.push({ id: `f${state.nextFleetId++}`, ownerId, shipCount, targetId, systemId: null,
+      followId: null, x: target.x + x, y: target.y + y });
+  }
+  return state;
+}
+
 export function loadGame(saved) {
   if (!Array.isArray(saved?.systems) || !saved.systems.length || !Array.isArray(saved.fleets)
-    || !saved.factions?.[playerId] || !config.timeSpeeds.includes(saved.speed)) return null;
+    || !saved.factions?.[playerId] || !config.timeSpeeds.includes(saved.speed)
+    || (saved.scenario && !Object.hasOwn(scenarios, saved.scenario.id))) return null;
   if (saved.version === 1) {
     initializeDevelopment(saved, [saved.systems[0].bodies[0].id]);
     saved.version = 2;
@@ -67,23 +105,69 @@ export function loadGame(saved) {
     Object.assign(saved.factions[playerId], { name: null, color: conflict.playerColor, profile: null, homeId: saved.systems[0].id });
     for (const fleet of saved.fleets) fleet.followId = null;
     initializeCampaign(saved);
-    saved.version = saveVersion;
+    saved.version = 3;
   }
-  return saved.version === saveVersion ? saved : null;
+  if (saved.version === 3) {
+    for (const system of saved.systems) {
+      const station = system.station;
+      system.stations = station
+        ? [{ ...makeStation(system, 1), ...station, id: station.id ?? `${system.id}-station` }]
+        : [];
+      system.nextStationNumber = system.stations.length + 1;
+      delete system.station;
+    }
+    saved.version = 4;
+  }
+  if (saved.version !== saveVersion) return null;
+  if (saved.scenario?.id === 'rebirth' && saved.scenario.hasBuiltShips === undefined) {
+    const friendlyShips = saved.fleets.reduce((count, fleet) =>
+      count + (fleet.ownerId === playerId ? fleet.shipCount : 0), 0);
+    const startingShips = scenarios.rebirth.flights.find(fleet => fleet.ownerId === playerId).shipCount;
+    // Older saves did not record production. A new colony used up the starting fleet.
+    saved.scenario.hasBuiltShips = friendlyShips > startingShips
+      || (friendlyShips > 0 && saved.factions[playerId].colonized.length > 1);
+  }
+  checkScenarioTip(saved);
+  return saved;
+}
+
+function checkScenarioTip(state) {
+  const scenario = state.scenario;
+  if (!scenario || scenario.tipStatus || state.outcome) return;
+  if (scenarios[scenario.id].tip?.ready(state)) scenario.tipStatus = 'pending';
+}
+
+function checkOutcome(state) {
+  if (!state.scenario) {
+    checkVictory(state);
+    return;
+  }
+  if (state.outcome) return;
+  const won = scenarios[state.scenario.id].objective(state);
+  const playerEliminated = !isActive(state, playerId);
+  if (won || playerEliminated) {
+    state.outcome = { winnerId: won ? playerId : null, playerEliminated, year: state.year };
+    state.paused = true;
+  }
 }
 
 function advanceStep(state, years) {
   for (const system of state.systems) {
     if (!system.ownerId) continue;
     const ships = advanceDevelopment(system, state.factions[system.ownerId], years);
-    if (ships) addShips(state, system.ownerId, system, ships);
+    if (ships) {
+      addShips(state, system.ownerId, system, ships);
+      if (system.ownerId === playerId && state.scenario?.id === 'rebirth') state.scenario.hasBuiltShips = true;
+    }
   }
   state.year += years;
   advanceFleets(state, years, skirmish);
   resolveCombat(state, years);
-  spawnPirates(state);
+  if (!state.scenario) spawnPirates(state);
   checkAchievements(state);
-  checkVictory(state);
+  checkOutcome(state);
+  checkScenarioTip(state);
+  if (state.scenario && state.paused && state.outcome && !state.outcomeAcknowledged) return;
   if (state.year >= state.nextAiYear) {
     state.nextAiYear += conflict.ai.interval;
     for (const [id, faction] of Object.entries(state.factions)) {
@@ -97,9 +181,11 @@ function advanceStep(state, years) {
 export function advanceGame(state, years) {
   // Limit work performed with stale rates when a build completes during a long update.
   const maxStep = 0.1;
+  const previousOutcome = state.outcome;
   for (let elapsed = 0; elapsed < years;) {
     const step = Math.min(maxStep, years - elapsed);
     advanceStep(state, step);
+    if (state.scenario && !previousOutcome && state.outcome) break;
     elapsed += step;
   }
 }
@@ -119,7 +205,7 @@ function settle(state, actorId, order) {
   if (!system.ownerId && state.fleets.some(fleet => fleet.systemId === system.id && fleet.ownerId !== actorId)) return fail('contestedSystem');
   const station = order.type === 'buildStation';
   const body = system.bodies.find(candidate => candidate.id === order.bodyId);
-  if (station ? system.station : !body?.capacity || body.population > 0) return fail('invalidColony');
+  if (!station && (!body?.capacity || body.population > 0)) return fail('invalidColony');
 
   if (!station && order.source === 'population') {
     const donor = system.ownerId === actorId && colonyDonor(system);
@@ -127,7 +213,7 @@ function settle(state, actorId, order) {
     withdrawPopulation(system, donor, state.factions[actorId]);
   } else {
     if (!station && order.source !== 'ships') return fail('invalidOrder');
-    const cost = station ? config.stationShipCost : config.colonyShipCost;
+    const cost = station ? stationCost(system) : config.colonyShipCost;
     const fleet = dockedFleet(state, actorId, system.id);
     if (!fleet || fleet.shipCount < cost) return fail('notEnoughShips');
     fleet.shipCount -= cost;
@@ -140,7 +226,10 @@ function settle(state, actorId, order) {
     system.ownerId = actorId;
     recordEvent(state, 'colonizationEvent', actorId, { systemId: system.id });
   }
-  if (station) system.station = makeStation(system);
+  if (station) {
+    system.stations.push(makeStation(system, system.nextStationNumber));
+    system.nextStationNumber += 1;
+  }
   else body.population = 1;
   return success;
 }
@@ -183,7 +272,8 @@ export function applyOrder(state, actorId, order) {
   const result = executeOrder(state, actorId, order);
   if (result.ok) {
     checkAchievements(state);
-    checkVictory(state);
+    checkOutcome(state);
+    checkScenarioTip(state);
   }
   return result;
 }
@@ -198,6 +288,7 @@ export function factionApi(actorId, getState, submit) {
         faction: state.factions[actorId], systems: state.systems.map(system => publicSystem(state, actorId, system)),
         factions: Object.entries(state.factions).map(([id, faction]) => ({ id, name: faction.name, color: faction.color, active: isActive(state, id) })),
         fleets: visibleFleets(state, actorId), outcome: state.outcome,
+        ...(state.scenario && { scenario: state.scenario }),
         events: state.events.filter(event => event.ownerId === actorId),
       });
     },

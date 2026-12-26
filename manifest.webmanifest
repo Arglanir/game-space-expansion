@@ -1,8 +1,8 @@
 {
   "$comment": "Copyright : Cédric Mayer, 2026\nFile : manifest.webmanifest\nDescription : Installation metadata and app icons for the offline web app.",
   "id": "./",
-  "name": "Space Expansion",
-  "short_name": "Space Expansion",
+  "name": "Space Expansionist",
+  "short_name": "Space Expansionist",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

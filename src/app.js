@@ -10,21 +10,28 @@
 
 import { gameConfig as config } from '../config/game.js';
 import { conflict } from '../config/conflict.js';
+import { achievementLimits, nextAchievementThreshold } from './campaign.js';
 import { publicSystem } from './combat.js';
 import { distance } from './galaxy.js';
-import { applyOrder, advanceGame, colonyDonor, createGame, dockedFleet, factionApi, loadGame, maxOpponents, playerId } from './game.js';
-import { bestColonySite, climate, freeSlots, shipBudget, shipSpeed, sites, technologyMultiplier } from './development.js';
+import { applyOrder, advanceGame, colonyDonor, createGame, createScenario, dockedFleet, factionApi, loadGame, maxOpponents, playerId } from './game.js';
+import { bestColonySite, climate, freeSlots, shipBudget, shipSpeed, sites, stationCost, technologyMultiplier } from './development.js';
 import { development } from '../config/development.js';
 import { comparableVisibility, detectedShips, pursuitPoint, visibleFleets } from './fleets.js';
 import { renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
-import { escapeHtml, resolveLanguage, translator } from './i18n.js';
+import { escapeHtml, resolveLanguage, scenarioBriefing, translator } from './i18n.js';
 import { galaxyMap } from './map.js';
+import { renderRulesView } from './rules-view.js';
+import { scenarios } from './scenarios.js';
 
 const saveKey = 'space-expansion.save';
 const languageKey = 'space-expansion.language';
+const scenarioRecordsKey = 'space-expansion.scenario-records';
 const byId = id => document.getElementById(id);
 const menu = byId('menu');
+const menuBack = byId('menu-back');
+const menuPages = new Map([...menu.querySelectorAll('[data-menu-page]')].map(page => [page.dataset.menuPage, page]));
 const inspector = byId('inspector');
+const mapViewport = byId('galaxy-map');
 const systemView = byId('system-view');
 const researchView = byId('research-view');
 const fleetView = byId('fleets-view');
@@ -38,6 +45,8 @@ let text = translator(language);
 let decimal;
 let percentage;
 let state = null;
+let scenarioRecords = {};
+let selectedScenarioId;
 let selectedSystemId = 's1';
 let selectedFleetId = null;
 let preview = null;
@@ -47,7 +56,9 @@ let lastSaved = lastTick;
 let storageProblem;
 let noticeTimer;
 let drawnEvents;
+let drawnAchievementLimits;
 let panelMode;
+let panelOpener;
 let overlaps = [];
 let orderDraft;
 let rosterSignature;
@@ -55,7 +66,7 @@ let commandsMarkup;
 let alerts = [];
 let autoPause = false;
 
-const map = galaxyMap(byId('galaxy-map'), {
+const map = galaxyMap(mapViewport, {
   select: pickMarker,
   dragSource: id => {
     if (id !== (selectedFleetId ?? selectedSystemId)) return undefined;
@@ -91,9 +102,26 @@ function save() {
   lastSaved = performance.now();
   try {
     localStorage.setItem(saveKey, JSON.stringify(state));
+    const id = state.scenario?.id;
+    const time = state.outcome?.year;
+    if (id && state.outcome?.winnerId === playerId && time < (scenarioRecords[id] ?? Infinity)) {
+      const records = { ...scenarioRecords, [id]: time };
+      localStorage.setItem(scenarioRecordsKey, JSON.stringify(records));
+      scenarioRecords = records;
+    }
   } catch {
     if (storageProblem !== 'saveUnavailable') showNotice('saveUnavailable');
     showStorageProblem('saveUnavailable');
+  }
+}
+
+function loadScenarioRecords() {
+  try {
+    const records = JSON.parse(localStorage.getItem(scenarioRecordsKey)) ?? {};
+    scenarioRecords = Object.fromEntries(Object.keys(scenarios).filter(id =>
+      Number.isFinite(records[id]) && records[id] >= 0).map(id => [id, records[id]]));
+  } catch {
+    scenarioRecords = {};
   }
 }
 
@@ -117,7 +145,12 @@ function localize() {
   percentage = new Intl.NumberFormat(language, { style: 'percent' });
   document.documentElement.lang = language;
   for (const element of document.querySelectorAll('[data-text]')) element.textContent = text(element.dataset.text);
-  for (const element of document.querySelectorAll('[data-label]')) element.setAttribute('aria-label', text(element.dataset.label));
+  for (const element of document.querySelectorAll('[data-label]')) {
+    const label = text(element.dataset.label);
+    element.setAttribute('aria-label', label);
+    if (element.classList.contains('view-button')) element.title = label;
+  }
+  renderRulesView(byId('rules-content'), { language, text, format });
   if (storageProblem) showStorageProblem(storageProblem);
   if (!byId('game').hidden) {
     drawnEvents = null;
@@ -137,7 +170,7 @@ const selectedFleet = () => {
   return fleet && (fleet.ownerId === playerId || (!fleet.systemId && detectedShips(state, playerId, fleet))) ? fleet : undefined;
 };
 const playerFleet = system => dockedFleet(state, playerId, system.id);
-const population = system => system.bodies.reduce((total, body) => total + body.population, system.station?.population ?? 0);
+const population = system => sites(system).reduce((total, body) => total + body.population, 0);
 const factionName = id => id === playerId ? text('yourEmpire') : state.factions[id]?.name ?? '';
 const factionColor = id => state.factions[id]?.color ?? '';
 const publicStats = system => publicSystem(state, playerId, system);
@@ -160,6 +193,37 @@ function startOrder(draft) {
   orderDraft = draft;
   renderSelection();
   renderLive();
+  focusPanel();
+}
+
+function focusPanel() {
+  if (inspector.hidden) mapViewport.focus({ preventScroll: true });
+  else {
+    const control = inspector.querySelector('#destination, #quick-batch:not(:disabled)')
+      ?? inspector.querySelector('button:not(:disabled), h1');
+    if (control) control.focus();
+    else focusCommand('close-panel');
+  }
+}
+
+function focusCommand(action) {
+  const buttons = [...commandBar.querySelectorAll('button:not(:disabled)')];
+  (buttons.find(button => button.dataset.action === action)
+    ?? buttons.find(button => button.dataset.action === 'info'))?.focus();
+}
+
+function clearPanel() {
+  panelMode = undefined;
+  orderDraft = undefined;
+  panelOpener = undefined;
+}
+
+function closePanel() {
+  const opener = panelOpener;
+  clearPanel();
+  renderSelection();
+  renderLive();
+  focusCommand(opener);
 }
 
 function pickMarker(candidates) {
@@ -180,10 +244,7 @@ function pickMarker(candidates) {
   const sameGroup = candidates.length === overlaps.length && candidates.every(id => overlaps.includes(id));
   if (!sameGroup) overlaps = candidates;
   const index = sameGroup ? overlaps.indexOf(current) : -1;
-  if (panelMode && panelMode !== 'info') {
-    panelMode = undefined;
-    orderDraft = undefined;
-  }
+  if (panelMode !== 'info') clearPanel();
   chooseMarker(overlaps[(index + 1) % overlaps.length]);
 }
 
@@ -267,10 +328,10 @@ function orderForm(fleet) {
 }
 
 function renderInspector() {
-  inspector.hidden = !panelMode;
+  inspector.hidden = !panelMode || orderDraft?.pick === 'source' || Boolean(orderDraft?.mapOnly);
+  if (inspector.hidden) return;
   const source = findFleet(orderDraft?.sourceId);
   const system = findSystem(selectedSystemId);
-  if (!panelMode) return;
   if (panelMode === 'order') {
     inspector.innerHTML = source ? `${orderDraft.pick ? `<p>${text('pickTargetHint')}</p>` : ''}${orderForm(source)}`
       : `<p>${text('pickSourceHint')}</p>`;
@@ -289,7 +350,7 @@ function renderInspector() {
   if (fleet) {
     const mine = fleet.ownerId === playerId;
     inspector.innerHTML = `<span class="eyebrow" id="fleet-size"></span>
-      <h1>${escapeHtml(mine ? fleetLabel(fleet) : fleet.id)}</h1><p id="fleet-status"></p><p id="fleet-eta" class="muted"></p>`;
+      <h1 tabindex="-1">${escapeHtml(mine ? fleetLabel(fleet) : fleet.id)}</h1><p id="fleet-status"></p><p id="fleet-eta" class="muted"></p>`;
     return;
   }
 
@@ -297,23 +358,35 @@ function renderInspector() {
     `<div><dt>${label}</dt><dd data-stat="${index}">${value}</dd></div>`).join('');
   const owner = system.ownerId === playerId ? text('owned') : factionName(system.ownerId) || text('neutral');
   inspector.innerHTML = `<span class="eyebrow" style="color:${escapeHtml(factionColor(system.ownerId))}">${escapeHtml(owner)}</span>
-    <h1>${escapeHtml(system.name)}</h1>
+    <h1 tabindex="-1">${escapeHtml(system.name)}</h1>
     <p class="muted">${text(system.kind)} · ${text(visited(system) ? 'visited' : 'visitPending')}</p>
     <dl class="stats">${stats}</dl>
     <p id="inspector-alert" class="system-alert" hidden></p>`;
 }
 
 function renderSelection() {
-  if (view === 'galaxy') renderInspector();
-  else if (view === 'research') renderResearchView(researchView, text);
+  if (view === 'galaxy') {
+    const focused = inspector.contains(document.activeElement) ? document.activeElement : null;
+    renderInspector();
+    if (focused && !inspector.hidden && !focused.isConnected) {
+      const replacement = [...inspector.querySelectorAll('button, input, select, h1')].find(element =>
+        (focused.id && focused.id === element.id) || (focused.dataset.action && focused.dataset.action === element.dataset.action));
+      if (replacement) replacement.focus();
+      else focusPanel();
+    }
+  } else if (view === 'research') renderResearchView(researchView, text);
   else if (view === 'system') {
     const system = findSystem(selectedSystemId);
     if (visited(system)) renderSystemView(systemView, system, playerId, text);
-    else systemView.innerHTML = `<h1>${escapeHtml(system.name)}</h1><p>${text('unexploredInterior')}</p>`;
+    else {
+      systemView.dataset.system = system.id;
+      systemView.innerHTML = `<header class="system-header"><h1 class="system-heading">${escapeHtml(system.name)}</h1></header>
+        <div class="system-details"><p>${text('unexploredInterior')}</p></div>`;
+    }
     if (state.systems.some(site => site.ownerId === playerId)) {
-      systemView.insertAdjacentHTML('afterbegin', `<div class="actions system-navigation">
-        <button type="button" data-action="previous-system">‹ ${text('previousColony')}</button>
-        <button type="button" data-action="next-system">${text('nextColony')} ›</button></div>`);
+      systemView.querySelector('.system-header').insertAdjacentHTML('beforeend', `<div class="actions system-navigation">
+        <button type="button" data-action="previous-system" aria-label="${escapeHtml(text('previousColony'))}">‹ <span>${text('previousColony')}</span></button>
+        <button type="button" data-action="next-system" aria-label="${escapeHtml(text('nextColony'))}"><span>${text('nextColony')}</span> ›</button></div>`);
     }
   }
 }
@@ -341,8 +414,10 @@ function renderCommands(system, fleet) {
       ${colony ? button('quick-colony', text('colonizeHere')) : ''}`}
     ${panelMode ? button('close-panel', text('close')) : ''}`;
   if (commandsMarkup !== html) {
+    const focusedAction = commandBar.contains(document.activeElement) && document.activeElement.dataset.action;
     commandsMarkup = html;
     commandBar.innerHTML = html;
+    if (focusedAction) focusCommand(focusedAction);
   }
 }
 
@@ -383,33 +458,67 @@ function renderRoster() {
   }
 }
 
-function eventText(event) {
-  const rule = conflict.achievements[event.achievement];
-  const next = rule?.ratio ? event.threshold * rule.ratio : rule?.step ? event.threshold + rule.step : null;
+function eventText(event, limits) {
+  let milestone = '';
+  if (event.key === 'achievementEvent') {
+    const next = nextAchievementThreshold(event.achievement, event.threshold);
+    if (next !== undefined) {
+      milestone = next <= limits[event.achievement]
+        ? text('nextMilestone', { value: format(next) })
+        : text('highestMilestone', { value: format(event.threshold) });
+    }
+  }
   return text(event.key, {
     system: findSystem(event.systemId)?.name,
     attacker: factionName(event.attackerId),
     achievement: text(`${event.achievement}Achievement`),
     threshold: format(event.threshold ?? 0),
     reward: text(event.resource ?? 'credits', { value: format(event.amount ?? 0) }),
-    next: next ? text('nextMilestone', { value: format(next) }) : '',
+    next: milestone ? ` · ${milestone}` : '',
   });
+}
+
+function visibleScenarioTip() {
+  if (!state?.outcome && state?.scenario?.tipStatus === 'pending') return scenarios[state.scenario.id].tip.key;
 }
 
 function renderCampaign() {
   const outcome = state.outcome;
   byId('outcome').hidden = !outcome || Boolean(state.outcomeAcknowledged);
-  if (!byId('outcome').hidden) byId('outcome-message').textContent = text(outcome.winnerId === playerId ? 'victory' : 'defeat');
-  const alert = alerts[0];
-  byId('event-alert').hidden = !alert;
-  if (alert) {
-    byId('event-text').textContent = eventText(alert);
-    byId('event-open').textContent = text(alert.key === 'arrivalEvent' && canQuickColonize(findSystem(alert.systemId)) ? 'colonizeHere' : 'showEvent');
+  byId('scenario-results').hidden = !state.scenario;
+  if (!byId('outcome').hidden) {
+    const won = outcome.winnerId === playerId;
+    byId('outcome-message').textContent = state.scenario && won
+      ? text('scenarioWon', { name: scenarioBriefing(language, state.scenario.id).title, time: format(outcome.year) })
+      : text(won ? 'victory' : 'defeat');
   }
-  if (drawnEvents === state.events.at(-1)) return;
+  const alert = alerts[0];
+  const tip = visibleScenarioTip();
+  const eventAlert = byId('event-alert');
+  const eventOpen = byId('event-open');
+  eventAlert.hidden = !alert && !tip;
+  eventAlert.classList.toggle('scenario-tip', Boolean(tip));
+  if (tip && document.activeElement === eventOpen) byId('event-dismiss').focus();
+  eventOpen.hidden = Boolean(tip);
+  if (tip || alert) {
+    const message = tip ? text(tip) : eventText(alert);
+    if (byId('event-text').textContent !== message) byId('event-text').textContent = message;
+  }
+  if (alert && !tip) {
+    const action = text(alert.key === 'arrivalEvent' && canQuickColonize(findSystem(alert.systemId)) ? 'colonizeHere' : 'showEvent');
+    if (eventOpen.textContent !== action) eventOpen.textContent = action;
+  }
+  if (view !== 'journal') return;
+  const limits = achievementLimits(state, playerId);
+  const signature = Object.values(limits).join();
+  if (drawnEvents === state.events.at(-1) && drawnAchievementLimits === signature) return;
   drawnEvents = state.events.at(-1);
+  drawnAchievementLimits = signature;
   const entries = state.events.filter(event => event.ownerId === playerId).slice().reverse();
-  byId('campaign-events').innerHTML = entries.map(event => `<li>${escapeHtml(text('year', { value: format(event.year) }))} — ${escapeHtml(eventText(event))}</li>`).join('') || `<li>${text('noCampaignEvents')}</li>`;
+  byId('campaign-events').innerHTML = entries.map(event => {
+    const rowClass = event.key === 'achievementEvent' ? ' class="achievement-event"' : '';
+    return `<li${rowClass}>${escapeHtml(text('year', { value: format(event.year) }))} — ${escapeHtml(eventText(event, limits))}</li>`;
+  }).join('') || `<li>${text('noCampaignEvents')}</li>`;
 }
 
 function updateFlightForm() {
@@ -448,7 +557,8 @@ function updateFlightForm() {
   const amount = byId('ship-count')?.valueAsNumber ?? fleet.shipCount;
   const remaining = fleet.systemId ? fleet.shipCount - amount : 0;
   const consequence = text('orderShipsPreview', { sent: amount, remaining });
-  const cost = !target && !destination.ownerId ? (destination.kind === 'star' ? config.colonyShipCost : config.stationShipCost) : 0;
+  const cost = !target && !destination.ownerId
+    ? (destination.bodies.some(body => body.capacity) ? config.colonyShipCost : stationCost(destination)) : 0;
   const settlement = cost && (amount >= cost ? text('colonizationShipsPreview', { cost, remaining: amount - cost })
     : text('notEnoughToColonize', { cost }));
   byId('flight-consequences').textContent = settlement ? `${consequence} · ${settlement}` : consequence;
@@ -527,12 +637,10 @@ function renderLive() {
 }
 
 function showView(nextView) {
-  if (view !== nextView) {
-    panelMode = undefined;
-    orderDraft = undefined;
-  }
+  if (view !== nextView) clearPanel();
   view = nextView;
   document.body.classList.toggle('galaxy-active', view === 'galaxy' && !byId('game').hidden);
+  document.body.classList.toggle('system-active', view === 'system' && !byId('game').hidden);
   for (const [name, element] of Object.entries(views)) {
     element.hidden = view !== name;
     byId(`${name}-tab`).setAttribute('aria-pressed', String(view === name));
@@ -549,8 +657,7 @@ function enterGame() {
   selectedFleetId = null;
   overlaps = [];
   alerts = [];
-  orderDraft = undefined;
-  panelMode = undefined;
+  clearPanel();
   rosterSignature = undefined;
   drawnEvents = null;
   showPreview(null);
@@ -568,9 +675,10 @@ function tick() {
   if (!state || state.paused || document.hidden || menu.open) return;
   const selected = selectedFleet();
   const watched = findSystem(selectedSystemId);
-  const signature = () => [watched.ownerId, watched.station?.id, playerFleet(watched)?.id, visited(watched)].join();
+  const signature = () => [watched.ownerId, playerFleet(watched)?.id, visited(watched), ...watched.stations.map(station => station.id)].join();
   const before = signature();
   const previousOutcome = state.outcome;
+  const previousTip = state.scenario?.tipStatus;
   const previousEvent = state.events.at(-1);
   advanceGame(state, elapsed / 1000 * state.speed / config.secondsPerYear);
   const added = state.events.slice(state.events.lastIndexOf(previousEvent) + 1)
@@ -587,18 +695,20 @@ function tick() {
     if (selected?.ownerId === playerId && (selected.systemId || !findFleet(selected.id)) && selected.targetId) selectedSystemId = selected.targetId;
     else if (selected?.ownerId === playerId && selected.systemId) selectedSystemId = selected.systemId;
     renderSelection();
-  } else if (before !== signature() && !selectedFleetId && view !== 'research') renderSelection();
+  } else if (before !== signature() && (view === 'system' || !selectedFleetId) && view !== 'research') renderSelection();
   if (orderDraft?.sourceId && !findFleet(orderDraft.sourceId)) {
-    panelMode = undefined;
-    orderDraft = undefined;
+    const restoreFocus = inspector.contains(document.activeElement) || document.activeElement === mapViewport;
+    const opener = panelOpener;
+    clearPanel();
     renderSelection();
+    if (restoreFocus) focusCommand(opener);
   }
   if (!previousOutcome && state.outcome) {
     state.paused = true;
     save();
   }
   renderLive();
-  if (now - lastSaved > 3000) save();
+  if (now - lastSaved > 3000 || previousTip !== state.scenario?.tipStatus) save();
 }
 
 const orderNotices = { launch: 'fleetLaunched', redirect: 'fleetRedirected', stop: 'fleetStopped',
@@ -609,13 +719,14 @@ function submit(actorId, order) {
   if (!state) return { ok: false, error: 'invalidOrder' };
   const result = applyOrder(state, actorId, order);
   if (result.ok) {
-    if (['launch', 'redirect', 'followFleet', 'stop', 'colonize', 'buildShips'].includes(order.type) && view === 'galaxy') {
-      panelMode = undefined;
-      orderDraft = undefined;
-    }
+    const closesPanel = view === 'galaxy' && ['launch', 'redirect', 'followFleet', 'stop', 'colonize', 'buildShips'].includes(order.type);
+    const restoreFocus = closesPanel && inspector.contains(document.activeElement);
+    const opener = panelOpener;
+    if (closesPanel) clearPanel();
     save();
     if (view === 'galaxy' || order.type === 'colonize' || order.type === 'buildStation') renderSelection();
     renderLive();
+    if (restoreFocus) focusCommand(opener);
     if (storageProblem !== 'saveUnavailable') showNotice(orderNotices[order.type]);
   } else showNotice(result.error);
   return result;
@@ -649,8 +760,10 @@ inspector.addEventListener('click', event => {
   const { action } = event.target.dataset;
   if (action === 'pick-target') {
     orderDraft.pick = 'target';
+    orderDraft.mapOnly = true;
     inspector.hidden = true;
     renderLive();
+    focusPanel();
   }
   if (action === 'stop') window.spaceExpansion.issue({ type: 'stop', fleetId: orderDraft.sourceId });
   if (action === 'confirm-colony') {
@@ -672,6 +785,8 @@ commandBar.addEventListener('click', event => {
     return;
   }
   if (action === 'open-system') { showView('system'); return; }
+  if (action === 'close-panel') { closePanel(); return; }
+  panelOpener = action;
   if (action === 'order') {
     const source = fleet ?? playerFleet(system);
     if (source) {
@@ -681,13 +796,18 @@ commandBar.addEventListener('click', event => {
   }
   if (action === 'send-here' || action === 'intercept-from') {
     startOrder({ targetId: fleet?.id ?? system.id, pick: 'source' });
-    inspector.hidden = true;
     return;
   }
   orderDraft = undefined;
   panelMode = { info: 'info', 'build-ships': 'build', 'quick-colony': 'colonize' }[action];
   renderSelection();
   renderLive();
+  focusPanel();
+});
+views.galaxy.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !panelMode || event.defaultPrevented) return;
+  event.preventDefault();
+  closePanel();
 });
 systemView.addEventListener('click', event => {
   const { action, body, queue, index } = event.target.closest('button')?.dataset ?? {};
@@ -740,17 +860,25 @@ for (const name of Object.keys(views)) byId(`${name}-tab`).addEventListener('cli
   if (menu.open) menu.close();
   showView(name);
 });
-byId('event-dismiss').addEventListener('click', () => { alerts.shift(); renderLive(); });
+byId('event-dismiss').addEventListener('click', () => {
+  if (visibleScenarioTip()) {
+    state.scenario.tipStatus = 'dismissed';
+    save();
+  } else alerts.shift();
+  renderLive();
+  if (!alerts.length) byId('pause').focus();
+});
 byId('event-open').addEventListener('click', () => {
   const event = alerts.shift();
   if (!event) return;
   const system = findSystem(event.systemId);
   showView('galaxy');
-  orderDraft = undefined;
+  clearPanel();
   panelMode = event.key === 'arrivalEvent' && canQuickColonize(system) ? 'colonize' : 'info';
   overlaps = [system.id];
   chooseMarker(system.id);
   map.center(system);
+  focusPanel();
 });
 new ResizeObserver(() => {
   views.galaxy.style.setProperty('--command-height', `${commandBar.offsetHeight + 8}px`);
@@ -765,8 +893,13 @@ byId('continue-campaign').addEventListener('click', () => {
   renderLive();
   save();
 });
+byId('scenario-results').addEventListener('click', () => {
+  openMenu();
+  showMenuPage('campaign');
+});
 byId('pause').addEventListener('click', () => {
   tick();
+  if (state.scenario && state.outcome && !state.outcomeAcknowledged) return;
   state.paused = !state.paused;
   renderLive();
   save();
@@ -778,25 +911,83 @@ byId('speed').addEventListener('click', () => {
   save();
 });
 
+function renderScenarioList() {
+  byId('scenario-list').innerHTML = Object.keys(scenarios).map(id => {
+    const { title } = scenarioBriefing(language, id);
+    const time = scenarioRecords[id];
+    const score = time === undefined ? text('scenarioNoRecord') : text('scenarioRecord', { time: format(time) });
+    return `<li><button type="button" data-menu-target="scenario-briefing" data-scenario="${id}">
+      <strong>${escapeHtml(title)}</strong><small>${escapeHtml(score)}</small></button></li>`;
+  }).join('');
+}
+
+function renderScenarioBriefing(id) {
+  const { title, intro, goal, steps } = scenarioBriefing(language, id);
+  byId('scenario-briefing-title').textContent = title;
+  byId('scenario-intro').textContent = intro;
+  byId('scenario-goal').textContent = text('scenarioGoal', { goal });
+  byId('scenario-steps').innerHTML = steps.map(step => `<li>${escapeHtml(step)}</li>`).join('');
+}
+
+function showMenuPage(name, returningFrom) {
+  if (name === 'campaign') renderScenarioList();
+  const page = menuPages.get(name);
+  const heading = page.querySelector('h1');
+  for (const section of menuPages.values()) section.hidden = section !== page;
+  menu.dataset.page = name;
+  menuBack.hidden = !page.dataset.menuParent;
+  menu.setAttribute('aria-labelledby', heading.id);
+  menu.scrollTop = 0;
+  if (menu.open) {
+    const opener = returningFrom === 'scenario-briefing' ? page.querySelector(`[data-scenario="${selectedScenarioId}"]`)
+      : returningFrom && page.querySelector(`[data-menu-target="${returningFrom}"]`);
+    (opener || heading).focus();
+  }
+}
+
+function goBackInMenu() {
+  const name = menu.dataset.page;
+  const parent = menuPages.get(name).dataset.menuParent;
+  if (parent) showMenuPage(parent, name);
+}
+
 function openMenu() {
   if (!byId('game').hidden) {
     tick();
     save();
   }
   byId('continue').hidden = !state;
-  byId('game-menu-links').hidden = !state;
+  showMenuPage('main');
   menu.showModal();
 }
 
 byId('menu-button').addEventListener('click', openMenu);
 byId('continue').addEventListener('click', () => menu.close());
+menuBack.addEventListener('click', goBackInMenu);
+menu.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-menu-target]');
+  if (!trigger) return;
+  if (trigger.dataset.scenario) {
+    selectedScenarioId = trigger.dataset.scenario;
+    renderScenarioBriefing(selectedScenarioId);
+  }
+  showMenuPage(trigger.dataset.menuTarget);
+});
 byId('auto-pause').addEventListener('change', event => {
   autoPause = event.target.checked;
   try { localStorage.setItem('space-expansion.auto-pause', String(autoPause)); }
   catch { showStorageProblem('saveUnavailable'); }
 });
-menu.addEventListener('cancel', event => {
-  if (!state) event.preventDefault();
+function handleMenuDismissal(event) {
+  if (menu.dataset.page !== 'main') {
+    event.preventDefault();
+    goBackInMenu();
+  } else if (!state) event.preventDefault();
+}
+
+menu.addEventListener('cancel', handleMenuDismissal);
+menu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.defaultPrevented) handleMenuDismissal(event);
 });
 menu.addEventListener('close', () => { lastTick = performance.now(); });
 byId('language').addEventListener('change', event => {
@@ -808,16 +999,23 @@ byId('language').addEventListener('change', event => {
   }
   localize();
 });
-byId('new-game').addEventListener('submit', event => {
-  event.preventDefault();
+function startNewGame(createState) {
   if ((state || storageProblem === 'saveUnreadable') && !window.confirm(text('replaceSave'))) return;
-  state = createGame({ count: byId('system-count').valueAsNumber, seed: crypto.getRandomValues(new Uint32Array(1))[0],
-    opponents: byId('opponent-count').valueAsNumber, difficulty: byId('difficulty').value });
+  state = createState();
   storageProblem = undefined;
   byId('storage-message').hidden = true;
   menu.close();
   enterGame();
   save();
+}
+
+byId('launch-scenario').addEventListener('click', () => {
+  if (selectedScenarioId) startNewGame(() => createScenario(selectedScenarioId));
+});
+byId('new-game').addEventListener('submit', event => {
+  event.preventDefault();
+  startNewGame(() => createGame({ count: byId('system-count').valueAsNumber, seed: crypto.getRandomValues(new Uint32Array(1))[0],
+    opponents: byId('opponent-count').valueAsNumber, difficulty: byId('difficulty').value }));
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -825,13 +1023,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) save();
 });
 window.addEventListener('pagehide', save);
+loadScenarioRecords();
 load();
 byId('language').value = languagePreference;
 byId('auto-pause').checked = autoPause;
 const countInput = byId('system-count');
 countInput.min = config.systemCount.min;
 countInput.max = config.systemCount.max;
-countInput.value = state?.systems.length ?? config.systemCount.default;
+countInput.value = state && !state.scenario ? state.systems.length : config.systemCount.default;
 const opponentsInput = byId('opponent-count');
 opponentsInput.value = conflict.opponents.default;
 function updateSetupLimits() {
@@ -843,7 +1042,10 @@ countInput.addEventListener('input', updateSetupLimits);
 updateSetupLimits();
 localize();
 openMenu();
-if (state) enterGame();
+if (state) {
+  enterGame();
+  if (state.scenario && state.outcome?.winnerId === playerId) save();
+}
 else for (const name of Object.keys(views)) byId(`${name}-tab`).disabled = true;
 setInterval(tick, 100);
 

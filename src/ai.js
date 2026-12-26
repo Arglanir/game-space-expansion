@@ -9,7 +9,7 @@
 import { conflict } from '../config/conflict.js';
 import { buildings, development, technologies } from '../config/development.js';
 import { gameConfig } from '../config/game.js';
-import { climate, freeSlots, researchCost, sites, systemOutput, technologyMultiplier } from './development.js';
+import { climate, freeSlots, researchCost, sites, stationCost, systemOutput, technologyMultiplier } from './development.js';
 import { distance } from './galaxy.js';
 
 const nearest = (from, options) => [...options].sort((a, b) => distance(from, a) - distance(from, b))[0];
@@ -23,7 +23,7 @@ function settleOutpost(api, system, ships) {
   if (body && ships >= gameConfig.colonyShipCost) {
     return api.issue({ type: 'colonize', systemId: system.id, bodyId: body.id, source: 'ships' }).ok;
   }
-  if (!body && !system.station && ships >= gameConfig.stationShipCost) {
+  if (!body && !system.stations.length && ships >= stationCost(system)) {
     return api.issue({ type: 'buildStation', systemId: system.id }).ok;
   }
   return false;

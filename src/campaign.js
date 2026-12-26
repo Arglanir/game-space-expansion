@@ -59,6 +59,28 @@ function award(state, ownerId, kind, threshold) {
   recordEvent(state, 'achievementEvent', ownerId, { achievement: kind, threshold, amount, resource: rule.resource });
 }
 
+export function nextAchievementThreshold(kind, threshold) {
+  const { ratio, step } = conflict.achievements[kind];
+  if (ratio) return threshold * ratio;
+  if (step) return threshold + step;
+}
+
+export function achievementLimits(state, ownerId) {
+  const faction = state.factions[ownerId];
+  if (!isActive(state, ownerId)) {
+    return { attacks: faction.attacks, colonies: faction.colonized.length, population: faction.fullPlanets.length,
+      technology: Math.max(0, ...Object.values(faction.technologies)) };
+  }
+  const hasRivals = Object.keys(state.factions).some(id => id !== ownerId && isActive(state, id));
+  // Natural colonies survive conquest. A system with only a station can still become neutral.
+  const colonies = state.systems.filter(system => faction.colonized.includes(system.id) || (
+    (!system.ownerId || hasRivals) && !system.bodies.some(body => body.population > 0)
+  )).length;
+  const population = state.systems.reduce((count, system) =>
+    count + system.bodies.filter(body => body.type === 'planet').length, 0);
+  return { attacks: hasRivals ? Infinity : faction.attacks, colonies, population, technology: Infinity };
+}
+
 export function checkAchievements(state) {
   for (const [ownerId, faction] of Object.entries(state.factions)) {
     for (const system of state.systems) {
@@ -67,12 +89,12 @@ export function checkAchievements(state) {
         if (body.type === 'planet' && body.population >= body.capacity && !faction.fullPlanets.includes(body.id)) faction.fullPlanets.push(body.id);
       }
     }
-    if (faction.visited.length === state.systems.length) award(state, ownerId, 'exploration', 1);
+    if (state.systems.length > 1 && faction.visited.length === state.systems.length) award(state, ownerId, 'exploration', 1);
     const counts = { attacks: faction.attacks, colonies: faction.colonized.length, population: faction.fullPlanets.length,
       technology: Math.max(0, ...Object.values(faction.technologies)) };
     for (const [kind, count] of Object.entries(counts)) {
-      const { first, ratio, step } = conflict.achievements[kind];
-      for (let threshold = first; threshold <= count; threshold = ratio ? threshold * ratio : threshold + step) {
+      const { first } = conflict.achievements[kind];
+      for (let threshold = first; threshold <= count; threshold = nextAchievementThreshold(kind, threshold)) {
         award(state, ownerId, kind, threshold);
       }
     }

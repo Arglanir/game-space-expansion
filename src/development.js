@@ -27,6 +27,8 @@ export function initializeDevelopment(state, starterIds) {
   for (const system of state.systems) {
     system.buildQueue = [];
     system.shipQueue = [];
+    system.stations = [];
+    system.nextStationNumber = 1;
     for (const body of system.bodies) {
       body.buildings = [];
       const starter = starterIds.includes(body.id);
@@ -36,16 +38,16 @@ export function initializeDevelopment(state, starterIds) {
       const capacity = climate(body).capacity;
       if (body.population > capacity) body.legacyCapacity = Math.ceil(body.population);
     }
-    if (system.station) Object.assign(system.station, makeStation(system));
   }
 }
 
-export function makeStation(system) {
-  return { id: `${system.id}-station`, population: 1, capacity: 1, temperature: 0,
+export function makeStation(system, number) {
+  return { id: `${system.id}-station-${number}`, type: 'station', number, population: 1, capacity: 1, temperature: 0,
     buildings: [], bonusType: system.kind === 'star' ? null : 'lab' };
 }
 
-export const sites = system => system.station ? [...system.bodies, system.station] : system.bodies;
+export const stationCost = system => gameConfig.stationShipCost * (system.stations.length + 1);
+export const sites = system => [...system.bodies, ...system.stations];
 
 export function climate(body, faction) {
   const degree = body.temperature;
@@ -80,7 +82,7 @@ export function systemOutput(system, faction) {
   const output = { supply: 0, demand: 0, income: 0, science: 0, production: 0, defense: 0, shipRate: 0, shipyards: 0 };
   const colonies = sites(system).filter(body => body.population > 0);
   for (const body of colonies) {
-    const station = body === system.station;
+    const station = body.type === 'station';
     output.supply += station ? config.stationEnergy : config.colonyEnergy;
     for (const type of body.buildings) {
       const building = buildings[type];
@@ -101,7 +103,7 @@ export function systemOutput(system, faction) {
   output.income = (output.income * output.power + colonies.length * config.colonyIncomePerYear) * technologyMultiplier(faction, 'income');
   if (system.pirates) output.income *= conflict.pirates.incomeMultiplier;
   output.science *= output.power;
-  output.shipRate = output.shipyards ? (1 + output.shipRate) * output.power : 0;
+  output.shipRate = output.shipyards ? (1 + output.shipRate) * output.power * config.ship.productionMultiplier : 0;
   output.defense *= output.power * technologyMultiplier(faction, 'planetaryDefense');
   return output;
 }
@@ -117,6 +119,13 @@ export function shipBudget(systems, actorId, faction, system) {
   const total = systems.filter(site => site.ownerId === actorId).reduce((sum, site) => sum + capacity(site), 0);
   return { maximum, suggested: Math.max(1, Math.floor(maximum * local / total)) };
 }
+
+function shipWorkPerYear(output, sharesProduction) {
+  const share = sharesProduction ? 1 - config.buildingProductionShare : 1;
+  return output.production * output.shipRate * share;
+}
+
+export const shipsPerYear = (output, sharesProduction) => shipWorkPerYear(output, sharesProduction) / config.ship.work;
 
 function advanceBuildQueue(system, work) {
   while (work > 0 && system.buildQueue.length) {
@@ -158,10 +167,9 @@ export function advanceDevelopment(system, faction, years) {
     if (body.population < capacity) body.population = Math.min(capacity, body.population + growth * years);
   }
   const work = output.production * years;
-  const competing = system.buildQueue.length && system.shipQueue.length && output.shipRate > 0;
-  const share = config.buildingProductionShare;
-  advanceBuildQueue(system, competing ? work * share : work);
-  return advanceShipQueue(system, (competing ? work * (1 - share) : work) * output.shipRate);
+  const competing = system.buildQueue.length > 0 && system.shipQueue.length > 0 && output.shipRate > 0;
+  advanceBuildQueue(system, competing ? work * config.buildingProductionShare : work);
+  return advanceShipQueue(system, shipWorkPerYear(output, competing) * years);
 }
 
 // Returns an error key, or null after an accepted order.

@@ -17,7 +17,7 @@ import { applyOrder, advanceGame, colonyDonor, createGame, createScenario, docke
 import { bestColonySite, climate, freeSlots, shipBudget, shipSpeed, sites, stationCost, technologyMultiplier } from './development.js';
 import { development } from '../config/development.js';
 import { comparableVisibility, detectedShips, pursuitPoint, visibleFleets } from './fleets.js';
-import { renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
+import { icon, renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
 import { escapeHtml, resolveLanguage, scenarioBriefing, translator } from './i18n.js';
 import { galaxyMap } from './map.js';
 import { renderRulesView } from './rules-view.js';
@@ -25,6 +25,7 @@ import { scenarios } from './scenarios.js';
 
 const saveKey = 'space-expansion.save';
 const languageKey = 'space-expansion.language';
+const showTextKey = 'space-expansion.show-text';
 const scenarioRecordsKey = 'space-expansion.scenario-records';
 const byId = id => document.getElementById(id);
 const menu = byId('menu');
@@ -45,6 +46,7 @@ let text = translator(language);
 let decimal;
 let percentage;
 let state = null;
+let showText = true;
 let scenarioRecords = {};
 let selectedScenarioId;
 let selectedSystemId = 's1';
@@ -128,6 +130,7 @@ function loadScenarioRecords() {
 function load() {
   try {
     languagePreference = localStorage.getItem(languageKey) ?? 'auto';
+    showText = localStorage.getItem(showTextKey) !== 'false';
     autoPause = localStorage.getItem('space-expansion.auto-pause') === 'true';
     const raw = localStorage.getItem(saveKey);
     if (!raw) return;
@@ -350,7 +353,8 @@ function renderInspector() {
   if (fleet) {
     const mine = fleet.ownerId === playerId;
     inspector.innerHTML = `<span class="eyebrow" id="fleet-size"></span>
-      <h1 tabindex="-1">${escapeHtml(mine ? fleetLabel(fleet) : fleet.id)}</h1><p id="fleet-status"></p><p id="fleet-eta" class="muted"></p>`;
+      <h1 tabindex="-1">${escapeHtml(mine ? fleetLabel(fleet) : fleet.id)}</h1><p id="fleet-status"></p><p id="fleet-eta" class="muted"></p>
+      ${mine ? `<button type="button" data-action="rename-fleet">${text('renameFleet')}</button>` : ''}`;
     return;
   }
 
@@ -374,10 +378,10 @@ function renderSelection() {
       if (replacement) replacement.focus();
       else focusPanel();
     }
-  } else if (view === 'research') renderResearchView(researchView, text);
+  } else if (view === 'research') renderResearchView(researchView, text, !showText);
   else if (view === 'system') {
     const system = findSystem(selectedSystemId);
-    if (visited(system)) renderSystemView(systemView, system, playerId, text);
+    if (visited(system)) renderSystemView(systemView, system, playerId, text, !showText);
     else {
       systemView.dataset.system = system.id;
       systemView.innerHTML = `<header class="system-header"><h1 class="system-heading">${escapeHtml(system.name)}</h1></header>
@@ -439,13 +443,16 @@ function renderRoster() {
   const signature = JSON.stringify(fleets.map(fleet => [fleet.id, fleet.name]));
   if (rosterSignature !== signature) {
     rosterSignature = signature;
-    fleetView.innerHTML = `<h1>${text('fleetMenu')}</h1><p id="roster-totals"></p>
+    const scrollTop = fleetView.querySelector('.view-content')?.scrollTop ?? 0;
+    fleetView.innerHTML = `<h1 id="fleets-title">${text('fleetMenu')}</h1>
+      <div class="view-content" role="region" aria-labelledby="fleets-title" tabindex="0"><p id="roster-totals"></p>
       <ul class="fleet-roster">${fleets.map(fleet => `<li data-roster-id="${escapeHtml(fleet.id)}">
         <strong>${escapeHtml(fleetLabel(fleet))}</strong><p class="roster-status"></p>
         <button type="button" data-show-fleet="${escapeHtml(fleet.id)}">${text('showOnMap')}</button>
         <form data-rename-fleet="${escapeHtml(fleet.id)}"><label>${text('fleetName')}
         <input type="text" maxlength="${conflict.fleetNameLength}" value="${escapeHtml(fleet.name ?? '')}"></label>
-        <button type="submit">${text('renameFleet')}</button></form></li>`).join('')}</ul>`;
+        <button type="submit">${text('renameFleet')}</button></form></li>`).join('')}</ul></div>`;
+    fleetView.querySelector('.view-content').scrollTop = scrollTop;
   }
   const count = fleets.reduce((sum, fleet) => sum + fleet.shipCount, 0);
   byId('roster-totals').textContent = text('fleetTotals', { count: format(count), power: format(fleetPower(count)) });
@@ -565,12 +572,30 @@ function updateFlightForm() {
   if (byId('stop-order')) byId('stop-order').disabled = !fleet.targetId && !fleet.followId;
 }
 
+function updateTimeStat(id, symbol, value) {
+  const stat = byId(id);
+  const label = text(id, { value: format(value) });
+  if (showText) {
+    stat.textContent = label;
+    stat.removeAttribute('title');
+  } else {
+    if (!stat.firstElementChild) stat.innerHTML = `${icon(symbol)}<span aria-hidden="true"></span><span class="visually-hidden"></span>`;
+    stat.title = label;
+    stat.children[1].textContent = format(value);
+    stat.children[2].textContent = label;
+  }
+}
+
 function renderLive() {
   renderCampaign();
-  byId('year').textContent = text('year', { value: format(state.year) });
-  byId('credits').textContent = text('credits', { value: format(faction().credits) });
-  byId('science').textContent = text('science', { value: format(faction().science) });
-  byId('pause').textContent = text(state.paused ? 'resume' : 'pause');
+  updateTimeStat('year', 'calendar', state.year);
+  updateTimeStat('credits', 'diamond', faction().credits);
+  updateTimeStat('science', 'lab', faction().science);
+  const pause = byId('pause');
+  const pauseLabel = text(state.paused ? 'resume' : 'pause');
+  pause.textContent = showText ? pauseLabel : state.paused ? '▶️' : '⏸️';
+  pause.setAttribute('aria-label', pauseLabel);
+  pause.title = pauseLabel;
   byId('speed').textContent = `×${state.speed}`;
   const system = findSystem(selectedSystemId);
 
@@ -580,7 +605,7 @@ function renderLive() {
   }
   if (view === 'journal') return;
   if (view === 'research') {
-    updateResearchView(researchView, faction(), { text, format, percent });
+    updateResearchView(researchView, faction(), { text, format, percent, compact: !showText });
     return;
   }
   if (view === 'system') {
@@ -590,7 +615,7 @@ function renderLive() {
     updateSystemView(systemView, system, mine ? faction() : undefined,
       system.ownerId && !mine ? stats.garrison : (playerFleet(system)?.shipCount ?? 0), colonyDonor(system),
       { text, format, percent, alert: systemAlert(system), contested: !system.ownerId && stats.occupiers.length > 1,
-        budget: mine ? budgetFor(system) : undefined });
+         budget: mine ? budgetFor(system) : undefined, compact: !showText });
     return;
   }
 
@@ -641,6 +666,7 @@ function showView(nextView) {
   view = nextView;
   document.body.classList.toggle('galaxy-active', view === 'galaxy' && !byId('game').hidden);
   document.body.classList.toggle('system-active', view === 'system' && !byId('game').hidden);
+  document.body.classList.toggle('list-active', ['research', 'fleets', 'journal'].includes(view) && !byId('game').hidden);
   for (const [name, element] of Object.entries(views)) {
     element.hidden = view !== name;
     byId(`${name}-tab`).setAttribute('aria-pressed', String(view === name));
@@ -758,6 +784,15 @@ inspector.addEventListener('submit', event => {
 });
 inspector.addEventListener('click', event => {
   const { action } = event.target.dataset;
+  if (action === 'rename-fleet') {
+    const fleet = selectedFleet();
+    if (fleet?.ownerId !== playerId) return;
+    showView('fleets');
+    const input = fleetView.querySelector(`form[data-rename-fleet="${CSS.escape(fleet.id)}"] input`);
+    input?.focus();
+    input?.select();
+    return;
+  }
   if (action === 'pick-target') {
     orderDraft.pick = 'target';
     orderDraft.mapOnly = true;
@@ -978,6 +1013,16 @@ byId('auto-pause').addEventListener('change', event => {
   try { localStorage.setItem('space-expansion.auto-pause', String(autoPause)); }
   catch { showStorageProblem('saveUnavailable'); }
 });
+byId('show-text').addEventListener('change', event => {
+  showText = event.target.checked;
+  document.body.classList.toggle('compact-text', !showText);
+  try { localStorage.setItem(showTextKey, String(showText)); }
+  catch { showStorageProblem('saveUnavailable'); }
+  if (!byId('game').hidden) {
+    renderSelection();
+    renderLive();
+  }
+});
 function handleMenuDismissal(event) {
   if (menu.dataset.page !== 'main') {
     event.preventDefault();
@@ -1027,6 +1072,8 @@ loadScenarioRecords();
 load();
 byId('language').value = languagePreference;
 byId('auto-pause').checked = autoPause;
+byId('show-text').checked = showText;
+document.body.classList.toggle('compact-text', !showText);
 const countInput = byId('system-count');
 countInput.min = config.systemCount.min;
 countInput.max = config.systemCount.max;

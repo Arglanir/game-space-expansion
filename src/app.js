@@ -14,7 +14,7 @@ import { achievementLimits, nextAchievementThreshold } from './campaign.js';
 import { publicSystem } from './combat.js';
 import { distance } from './galaxy.js';
 import { applyOrder, advanceGame, colonyDonor, createGame, createScenario, dockedFleet, factionApi, loadGame, maxOpponents, playerId } from './game.js';
-import { bestColonySite, climate, freeSlots, shipBudget, shipSpeed, sites, stationCost, technologyMultiplier } from './development.js';
+import { bestColonySite, climate, freeSlots, sciencePurchaseQuote, shipBudget, shipSpeed, sites, stationCost, technologyMultiplier } from './development.js';
 import { development } from '../config/development.js';
 import { comparableVisibility, detectedShips, pursuitPoint, visibleFleets } from './fleets.js';
 import { icon, renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
@@ -489,6 +489,10 @@ function visibleScenarioTip() {
   if (!state?.outcome && state?.scenario?.tipStatus === 'pending') return scenarios[state.scenario.id].tip.key;
 }
 
+function visibleCloakedFleetWarning() {
+  return !state?.outcome && state?.cloakedFleetWarning === 'pending';
+}
+
 function renderCampaign() {
   const outcome = state.outcome;
   byId('outcome').hidden = !outcome || Boolean(state.outcomeAcknowledged);
@@ -500,7 +504,7 @@ function renderCampaign() {
       : text(won ? 'victory' : 'defeat');
   }
   const alert = alerts[0];
-  const tip = visibleScenarioTip();
+  const tip = visibleScenarioTip() || (visibleCloakedFleetWarning() ? 'cloakedFleetsRemain' : null);
   const eventAlert = byId('event-alert');
   const eventOpen = byId('event-open');
   eventAlert.hidden = !alert && !tip;
@@ -575,12 +579,11 @@ function updateFlightForm() {
 function updateTimeStat(id, symbol, value) {
   const stat = byId(id);
   const label = text(id, { value: format(value) });
+  stat.title = label;
   if (showText) {
     stat.textContent = label;
-    stat.removeAttribute('title');
   } else {
     if (!stat.firstElementChild) stat.innerHTML = `${icon(symbol)}<span aria-hidden="true"></span><span class="visually-hidden"></span>`;
-    stat.title = label;
     stat.children[1].textContent = format(value);
     stat.children[2].textContent = label;
   }
@@ -605,7 +608,7 @@ function renderLive() {
   }
   if (view === 'journal') return;
   if (view === 'research') {
-    updateResearchView(researchView, faction(), { text, format, percent, compact: !showText });
+    updateResearchView(researchView, faction(), { text, format, percent, compact: !showText, purchaseQuote: sciencePurchaseQuote(state, playerId) });
     return;
   }
   if (view === 'system') {
@@ -705,6 +708,7 @@ function tick() {
   const before = signature();
   const previousOutcome = state.outcome;
   const previousTip = state.scenario?.tipStatus;
+  const previousCloakedFleetWarning = state.cloakedFleetWarning;
   const previousEvent = state.events.at(-1);
   advanceGame(state, elapsed / 1000 * state.speed / config.secondsPerYear);
   const added = state.events.slice(state.events.lastIndexOf(previousEvent) + 1)
@@ -734,11 +738,13 @@ function tick() {
     save();
   }
   renderLive();
-  if (now - lastSaved > 3000 || previousTip !== state.scenario?.tipStatus) save();
+  if (now - lastSaved > 3000 || previousTip !== state.scenario?.tipStatus
+    || previousCloakedFleetWarning !== state.cloakedFleetWarning) save();
 }
 
 const orderNotices = { launch: 'fleetLaunched', redirect: 'fleetRedirected', stop: 'fleetStopped',
   colonize: 'colonyFounded', buildStation: 'stationBuilt', construct: 'buildingQueued',
+  buyScience: 'sciencePurchased',
   buildShips: 'shipsQueued', cancelProduction: 'productionCancelled', research: 'researchAdvanced', followFleet: 'fleetFollowing', renameFleet: 'fleetRenamed' };
 
 function submit(actorId, order) {
@@ -887,8 +893,9 @@ fleetView.addEventListener('submit', event => {
     name: event.target.querySelector('input').value });
 });
 researchView.addEventListener('click', event => {
-  const technology = event.target.closest('button')?.dataset.technology;
-  if (technology) window.spaceExpansion.issue({ type: 'research', technology });
+  const button = event.target.closest('button');
+  if (button?.dataset.action === 'buy-science') window.spaceExpansion.issue({ type: 'buyScience' });
+  else if (button?.dataset.technology) window.spaceExpansion.issue({ type: 'research', technology: button.dataset.technology });
 });
 
 for (const name of Object.keys(views)) byId(`${name}-tab`).addEventListener('click', () => {
@@ -899,9 +906,12 @@ byId('event-dismiss').addEventListener('click', () => {
   if (visibleScenarioTip()) {
     state.scenario.tipStatus = 'dismissed';
     save();
+  } else if (visibleCloakedFleetWarning()) {
+    state.cloakedFleetWarning = 'dismissed';
+    save();
   } else alerts.shift();
   renderLive();
-  if (!alerts.length) byId('pause').focus();
+  if (byId('event-alert').hidden) byId('pause').focus();
 });
 byId('event-open').addEventListener('click', () => {
   const event = alerts.shift();
@@ -1080,12 +1090,18 @@ countInput.max = config.systemCount.max;
 countInput.value = state && !state.scenario ? state.systems.length : config.systemCount.default;
 const opponentsInput = byId('opponent-count');
 opponentsInput.value = conflict.opponents.default;
+const systemCountOutput = document.querySelector('output[for="system-count"]');
+const opponentCountOutput = document.querySelector('output[for="opponent-count"]');
+function showOpponentCount() {
+  opponentCountOutput.value = opponentsInput.value;
+}
 function updateSetupLimits() {
-  if (!countInput.validity.valid) return;
+  systemCountOutput.value = countInput.value;
   opponentsInput.max = maxOpponents(countInput.valueAsNumber);
-  if (opponentsInput.valueAsNumber > Number(opponentsInput.max)) opponentsInput.value = opponentsInput.max;
+  showOpponentCount();
 }
 countInput.addEventListener('input', updateSetupLimits);
+opponentsInput.addEventListener('input', showOpponentCount);
 updateSetupLimits();
 localize();
 openMenu();

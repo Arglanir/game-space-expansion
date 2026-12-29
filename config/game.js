@@ -14,7 +14,7 @@ export const gameConfig = {
   stationShipCost: 6,
   populationGrowthPerYear: 0.22,
   firstVisitScience: 5,
-  systemCount: { min: 4, default: 16, max: 48 },
+  systemCount: { min: 4, default: 16, max: 100 },
   starSpacing: { min: 1, max: 6 },
   populationCapacity: { min: 2, max: 6 },
 };

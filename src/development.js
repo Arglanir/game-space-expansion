@@ -19,6 +19,13 @@ export const technologyMultiplier = (faction, key) => 1 + technologyLevel(factio
 export const researchCost = (faction, key) => Math.ceil(technologies[key].baseCost * technologies[key].costGrowth ** technologyLevel(faction, key));
 export const shipSpeed = faction => gameConfig.shipSpeed * technologyMultiplier(faction, 'interstellarSpeed');
 
+export function sciencePurchaseQuote(state, ownerId) {
+  const ownedSystems = state.systems.filter(system => system.ownerId === ownerId).length;
+  const unitCost = config.scienceCostPerSystem * ownedSystems;
+  const count = unitCost ? Math.max(0, Math.floor(state.factions[ownerId].credits / unitCost)) : 0;
+  return { count, totalCost: count * unitCost, unitCost };
+}
+
 export function initializeDevelopment(state, starterIds) {
   for (const faction of Object.values(state.factions)) {
     faction.credits = config.startingCredits;
@@ -175,6 +182,14 @@ export function advanceDevelopment(system, faction, years) {
 // Returns an error key, or null after an accepted order.
 export function develop(state, actorId, order) {
   const faction = state.factions[actorId];
+  if (order.type === 'buyScience') {
+    const { count, totalCost, unitCost } = sciencePurchaseQuote(state, actorId);
+    if (!unitCost) return 'sciencePurchaseNeedsSystem';
+    if (!count) return 'notEnoughCredits';
+    faction.credits -= totalCost;
+    faction.science += count;
+    return null;
+  }
   if (order.type === 'research') {
     if (!Object.hasOwn(technologies, order.technology)) return 'invalidResearch';
     const cost = researchCost(faction, order.technology);

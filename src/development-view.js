@@ -254,16 +254,24 @@ export function renderResearchView(container, text, compact) {
   const scrollTop = container.querySelector('.view-content')?.scrollTop ?? 0;
   container.innerHTML = `<h1 id="research-title">${text('research')}</h1>
     <div class="view-content" role="region" aria-labelledby="research-title" tabindex="0">
+    <button type="button" class="research-purchase" data-action="buy-science"></button>
     ${compact ? '' : `<p class="muted">${text('researchIntro')}</p>`}
     <ul class="research-list">${Object.keys(technologies).map(key => `<li data-technology-row="${key}">
       <div><h2>${compact ? `<span class="research-symbol" aria-hidden="true">${icon(researchIcons[key])}${['income', 'energy', 'fleetStrength'].includes(key) ? '+' : ''}</span> ` : ''}${text(key)}</h2>
-      ${compact ? '' : `<p class="muted">${text(`${key}Description`)}</p>`}<p class="research-effect"></p></div>
+      ${compact ? '' : `<p class="muted">${text(`${key}Description`)}</p>`}<p class="research-effect"></p>
+      ${!compact && key === 'camouflage' ? '<p class="muted camouflage-example" hidden></p>' : ''}</div>
       <button type="button" data-technology="${key}"></button>
     </li>`).join('')}</ul></div>`;
   container.querySelector('.view-content').scrollTop = scrollTop;
 }
 
-export function updateResearchView(container, faction, { text, format, percent, compact }) {
+export function updateResearchView(container, faction, { text, format, percent, compact, purchaseQuote }) {
+  const purchase = container.querySelector('[data-action="buy-science"]');
+  const { count, totalCost, unitCost } = purchaseQuote;
+  purchase.textContent = !unitCost ? text('sciencePurchaseNeedsSystem')
+    : count > 1 ? text('buySciencePoints', { count: format(count), cost: format(totalCost) })
+    : text('buyScience', { cost: format(unitCost) });
+  purchase.disabled = count === 0;
   for (const row of container.querySelectorAll('[data-technology-row]')) {
     const key = row.dataset.technologyRow;
     const level = technologyLevel(faction, key);
@@ -285,6 +293,21 @@ export function updateResearchView(container, faction, { text, format, percent, 
         }
       } else effectText.textContent = `${levelText} · ${explanation}`;
     } else effectText.textContent = `${levelText} · ${effect}`;
+    if (key === 'camouflage' && !compact) {
+      const example = row.querySelector('.camouflage-example');
+      example.hidden = level === 0;
+      if (level > 0) {
+        const multiplier = technologyMultiplier(faction, key);
+        // With detection at level zero, a fleet is invisible only below this multiplier.
+        const hiddenShips = Math.ceil(multiplier) - 1;
+        const fleetSize = 5 * hiddenShips;
+        example.textContent = text('camouflageExample', {
+          hidden: hiddenShips === 1 ? text('singleShip') : text('ships', { count: format(hiddenShips) }),
+          fleet: format(fleetSize),
+          detected: format(Math.floor(fleetSize / multiplier)),
+        });
+      }
+    }
     const button = row.querySelector('button');
     button.textContent = text('researchUpgrade', { value: format(cost) });
     button.setAttribute('aria-label', `${text(key)}: ${button.textContent}`);

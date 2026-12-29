@@ -5,7 +5,7 @@
  */
 
 import { conflict } from '../config/conflict.js';
-import { buildings } from '../config/development.js';
+import { buildings, development } from '../config/development.js';
 import { gameConfig } from '../config/game.js';
 import { buildingIcon, siteGlyph } from './development-view.js';
 import { escapeHtml } from './i18n.js';
@@ -96,6 +96,7 @@ function ruleSections(language, format) {
       'Les crédits et la science sont partagés dans l’empire. Les usines fournissent du travail de construction local et des crédits ; les laboratoires produisent la science. Vous commencez avec une réserve de crédits. Chaque colonie ou station fournit aussi un revenu et une production de base.',
       'Bâtiments et vaisseaux utilisent deux files qui partagent la production locale lorsqu’elles peuvent toutes deux avancer. Les crédits sont débités à la commande, un bâtiment réserve son emplacement et une annulation rembourse les éléments inachevés. Il faut un chantier spatial pour produire des vaisseaux ; les chantiers supplémentaires accélèrent la production. La file de vaisseaux attend si le dernier chantier est perdu.',
       'Les centrales alimentent le système, et chaque planète, lune ou astéroïde colonisé fournit aussi de l’énergie. Un déficit réduit la production des bâtiments. Une installation défensive protège le système. Certains sites bonifient un type de bâtiment.',
+      `Dans la vue Recherche, un point de science coûte ${development.scienceCostPerSystem} crédits multipliés par le nombre de systèmes que vous possédez. Le bouton achète en un clic autant de points entiers que vos crédits le permettent et vous laisse le reste. Il faut posséder au moins un système pour acheter de la science.`,
       'Les voies de recherche n’ont pas de niveau maximal et leur coût augmente de façon exponentielle. L’adaptation au froid ou au chaud améliore la capacité et la croissance ; un climat extrême peut empêcher toute croissance au départ. Les autres voies améliorent la vitesse, la puissance des flottes, les revenus, la défense planétaire, l’énergie, le camouflage et la détection.',
     ]],
     ['Combats et victoire', [
@@ -133,6 +134,7 @@ function ruleSections(language, format) {
       'Credits and science are shared by the empire. Factories provide local construction work and credits; labs generate science. You begin with a credit reserve. Every colony or station also provides baseline income and construction work.',
       'Buildings and ships have separate queues that share local work when both can run. Orders cost credits upfront, buildings reserve slots and cancellation refunds unfinished items. A shipyard unlocks shipbuilding; extra yards make it faster. The ship queue waits if you lose the last yard.',
       'Power plants supply energy to the system. Every settled planet, moon or asteroid contributes energy too. A shortfall reduces building output. Defense installations protect the system. Some sites boost a particular building type.',
+      `In the Research view, one science point costs ${development.scienceCostPerSystem} credits times the number of systems you own. The button buys as many whole points as you can afford in one click, and you keep any leftover credits. You must own at least one system to buy science.`,
       'Research levels are unlimited, with exponentially rising costs. Cold and heat adaptation improve capacity and growth; extreme climates can initially stop growth. Other lines improve interstellar speed, fleet strength, income, planetary defense, energy, camouflage and detection.',
     ]],
     ['Combat and victory', [

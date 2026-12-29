@@ -14,6 +14,7 @@ const starNames = [
   'Mirach', 'Hadar', 'Polaris', 'Alhena', 'Mimosa', 'Izar', 'Bellatrix', 'Taygeta',
   'Merope', 'Sadr', 'Nashira', 'Kaus', 'Sabik', 'Atria', 'Electra', 'Maia',
 ];
+const starNameSuffixes = ['', ' II', ' III', ' IV', ' V'];
 const scientificTypes = ['nebula', 'remnant', 'blackHole', 'binary'];
 
 function seededRandom(seed) {
@@ -34,7 +35,8 @@ export function makeGalaxy(count, seed) {
 
   for (let index = 0; index < count; index += 1) {
     const id = `s${index + 1}`;
-    const suffix = index < starNames.length ? '' : ' II';
+    const nameCycle = Math.floor(index / starNames.length);
+    const suffix = starNameSuffixes[nameCycle] ?? ` ${nameCycle + 1}`;
     const name = starNames[index % starNames.length] + suffix;
     let position = { x: 0, y: 0 };
     let neighbor = null;

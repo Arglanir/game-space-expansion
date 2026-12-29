@@ -87,9 +87,11 @@ Description : Game shell, navigation, campaign views, and setup form.
 
   <main id="game" hidden>
     <section class="timebar" aria-label="Time controls" data-label="timeControls">
-      <strong id="year"></strong>
+      <div class="time-stats">
+        <strong id="year"></strong>
+        <span id="science"></span>
+      </div>
       <span id="credits"></span>
-      <span id="science"></span>
       <div class="time-buttons">
         <button type="button" id="pause"></button>
         <button type="button" id="speed" aria-label="Change speed" data-label="changeSpeed"></button>
@@ -183,12 +185,14 @@ Description : Game shell, navigation, campaign views, and setup form.
     <section class="menu-page" data-menu-page="custom" data-menu-parent="new-game" hidden>
       <h1 id="custom-title" data-text="customGame" tabindex="-1">Custom</h1>
       <form id="new-game">
-        <label class="field" for="system-count"><span data-text="systemCount">Star systems</span>
-          <input id="system-count" name="count" type="number" required>
-        </label>
-        <label class="field" for="opponent-count"><span data-text="opponents">Opponents</span>
-          <input id="opponent-count" type="number" min="0" required>
-        </label>
+        <div class="field setup-range">
+          <div><label for="system-count" data-text="systemCount">Star systems</label><output for="system-count" aria-hidden="true"></output></div>
+          <input id="system-count" name="count" type="range" step="1">
+        </div>
+        <div class="field setup-range">
+          <div><label for="opponent-count" data-text="opponents">Opponents</label><output for="opponent-count" aria-hidden="true"></output></div>
+          <input id="opponent-count" type="range" min="0" step="1">
+        </div>
         <p class="muted" data-text="noOpponentsHint">Choose zero opponents to play in exploration mode.</p>
         <label class="field" for="difficulty"><span data-text="difficulty">AI difficulty</span>
           <select id="difficulty">

@@ -5,9 +5,10 @@
  */
 
 export const conflict = {
-  opponents: { default: 2, max: 5 },
-  opponentNames: ['Aster League', 'Crimson Reach', 'Vesper Union', 'Helix Accord', 'Orion Assembly'],
-  factionColors: ['#ff8b8b', '#ffd56d', '#c49bff', '#72b5ff', '#fba8e8'],
+  opponents: { default: 2, max: 9 },
+  opponentNames: ['Aster League', 'Crimson Reach', 'Vesper Union', 'Helix Accord', 'Orion Assembly',
+    'Pavo Compact', 'Lyra Directorate', 'Draco Coalition', 'Cygnus Republic'],
+  factionColors: ['#ff8b8b', '#ffd56d', '#c49bff', '#72b5ff', '#fba8e8', '#ff9d5c', '#a4dc65', '#79deed', '#d6e0f0'],
   playerColor: '#52f4c0',
   contactDistance: 0.045,
   formationDetection: { radius: 0.25, minimumHeadingAlignment: 0.8 },

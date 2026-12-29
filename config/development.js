@@ -6,6 +6,7 @@
 
 export const development = {
   startingCredits: 90,
+  scienceCostPerSystem: 5,
   colonyIncomePerYear: 1,
   colonyWorkPerYear: 2,
   colonyEnergy: 1,

@@ -15,7 +15,7 @@ import { advanceDevelopment, develop, freeSlots, initializeDevelopment, makeStat
 import { playAi } from './ai.js';
 import { checkAchievements, checkVictory, initializeCampaign, isActive, random, recordEvent } from './campaign.js';
 import { publicSystem, resolveCombat, skirmish, spawnPirates } from './combat.js';
-import { addShips, advanceFleets, dockedFleet, setCourse, visibleFleets } from './fleets.js';
+import { addShips, advanceFleets, detectedShips, dockedFleet, setCourse, visibleFleets } from './fleets.js';
 import { makeScenarioSystems, scenarios } from './scenarios.js';
 
 export { dockedFleet } from './fleets.js';
@@ -128,7 +128,18 @@ export function loadGame(saved) {
       || (friendlyShips > 0 && saved.factions[playerId].colonized.length > 1);
   }
   checkScenarioTip(saved);
+  checkCloakedFleetWarning(saved);
   return saved;
+}
+
+function checkCloakedFleetWarning(state) {
+  if (state.outcome || state.cloakedFleetWarning) return;
+  if (!state.systems.every(system => system.ownerId === playerId)) return;
+  if (state.fleets.some(fleet => fleet.ownerId !== playerId && !fleet.systemId && fleet.shipCount > 0
+    && !detectedShips(state, playerId, fleet))) {
+    state.cloakedFleetWarning = 'pending';
+    recordEvent(state, 'cloakedFleetsRemain', playerId);
+  }
 }
 
 function checkScenarioTip(state) {
@@ -167,6 +178,7 @@ function advanceStep(state, years) {
   checkAchievements(state);
   checkOutcome(state);
   checkScenarioTip(state);
+  checkCloakedFleetWarning(state);
   if (state.scenario && state.paused && state.outcome && !state.outcomeAcknowledged) return;
   if (state.year >= state.nextAiYear) {
     state.nextAiYear += conflict.ai.interval;
@@ -259,6 +271,7 @@ function executeOrder(state, actorId, order) {
     case 'construct':
     case 'buildShips':
     case 'cancelProduction':
+    case 'buyScience':
     case 'research': {
       const error = develop(state, actorId, order);
       return error ? fail(error) : success;
@@ -274,6 +287,7 @@ export function applyOrder(state, actorId, order) {
     checkAchievements(state);
     checkOutcome(state);
     checkScenarioTip(state);
+    checkCloakedFleetWarning(state);
   }
   return result;
 }

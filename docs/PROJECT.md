@@ -11,17 +11,25 @@ Space Expansionist is a client-side browser strategy game for desktop and Androi
 ## Views and controls
 
 - **Galaxy:** pan by dragging, zoom by mouse wheel, pinch or zoom controls, and select a system to inspect it. Ownership uses color (with text where details are shown). Traveling fleets are colored triangles with ship counts. Hover or long-press to inspect population, defenses and fleets. Offer a button for choosing how many ships to send, and optionally a long-press drag shortcut. Highlight owned systems with free construction or settlement opportunities. Provide fleet order indicators and controls for redirects, stops, interception and friendly rendezvous.
-- **System:** a scrollable list in order of distance from the star. Show moons next to their parent and include asteroids and gas giants. Present climate, population, slots, energy, bonuses and construction actions. Gas giants can have settlable moons. Use saturated, procedurally colored planets and single-color building icons with distinct silhouettes so color is not required to tell buildings apart.
-- **Research:** show all technology lines, current levels, costs and upgrade actions. Galaxy, system and research share time controls.
-- **Menu:** resume the current save, read the rules and visual guide, or open Settings for language and automatic pauses. New Game offers Custom (system count, opponent count and difficulty) and five replayable Campaign tutorials. Keep one current game and an independent best time for each scenario in local storage.
-- **Campaign:** each tutorial uses a fixed map and a specific objective. Scores use elapsed simulation years at completion, independent of the speed setting. The shared campaign log lists captures, lost systems, pirate events and achieved milestones. The outcome panel pauses the game when the player wins or loses and offers to continue.
+- **System:** a scrollable list in order of distance from the star. Show moons next to their parent and include asteroids and gas giants. Present climate, population, slots, energy, bonuses and construction actions. Growing colonies show fractional population progress and growth per year. The construction form for an owned colony is hidden only when population is at capacity and all slots have completed buildings. In compact mode, climate tints and warning icons distinguish hot and cold worlds, and dotted figures represent empty population places.
+- **Research:** show all technology lines, levels, costs and upgrade actions, plus a bulk science purchase priced by systems owned. With Text enabled, Camouflage shows a live example against detection level zero.
+- **Fleets and journal:** the roster supports renaming and showing a fleet on the map. An owned fleet’s Galaxy inspector can open its rename field directly. Docked fleet markers sit above and left of their system, leaving the construction/settlement indicator visible. The journal lists arrivals, captures, losses, raids and milestones. Research, Fleets and Campaign Log scroll below their fixed titles.
+- **Shared time controls:** the date and science occupy the first row, credits the second, and pause and speed span both on the right. The layout has a fixed height as values change.
+- **Menu:** resume the current save, read the rules and visual guide, view Achievements, or open Settings. Settings cover language, optional event auto-pause, Text (enabled by default), and app updates. Turning Text off uses icons for time controls, system production, population, buildings, climate and research effects. New Game offers Custom (4–100 systems, up to 9 opponents depending on map size, and difficulty) and five replayable Campaign scenarios.
+- **Campaign:** each scenario uses a fixed map and objective; scores use elapsed simulation years, independent of the speed setting. Optional tips use the event banner without pausing or changing the objectives. The outcome panel pauses the game when the player wins or loses and offers to continue.
 
 ## Architecture
 
 - Use native HTML, CSS and JavaScript modules. Keep rules and balance defaults in readable English configuration files. Keep the simulation independent of the DOM and browser storage. User-facing text comes from English and French dictionaries, with automatic browser-language selection and a user override; other locales can be added later.
 - Use a seeded galaxy generator and JSON-serializable, versioned state. Keep simulation state separate from presentation state such as the map camera. Save after successful commands, periodically while running and whenever the page is hidden.
-- Route UI and future AI through the same faction-scoped observation and command API. Trusted local scripts can call `spaceExpansion.observe()` and `spaceExpansion.issue(order)` from a browser console or same-page script. The API returns observations detached from the live state and validates commands against the acting faction. Consult `src/game.js` for supported order shapes. Future AI should bind the same adapter to its own faction. Scenario setup, timing and saves remain with the host; the client API is not a security boundary for eventual online play.
+- Route UI and AI through the same faction-scoped observation and command API. Trusted local scripts can call `spaceExpansion.observe()` and `spaceExpansion.issue(order)` from a browser console or same-page script. The API returns observations detached from the live state and validates commands against the acting faction. `src/game.js` dispatches gameplay orders; `src/ai.js` uses the same adapter for rival factions. Scenario setup, timing and saves remain with the host; the client API is not a security boundary for eventual online play.
 - Future online multiplayer may use serverless infrastructure. Add an authoritative host and transport later, keeping the same game orders and separating private faction data from public observations. The technology is intentionally undecided.
+
+## Saves, statistics and updates
+
+- `src/game.js` loads versioned saves (current schema: **4**) and migrates older saves; `src/app.js` owns browser persistence. `space-expansion.save` contains the current game and cumulative statistics from replaced games. `src/statistics.js` combines additive counters and takes the maximum for records. Current-game counters travel with the save and are only folded into past totals when the game is replaced.
+- Best scenario times live separately in `space-expansion.scenario-records`, so they survive starting a new game. Language, Text and auto-pause preferences are also separate local storage entries. Use one running game per origin/profile because tabs share storage.
+- Settings checks for a new service worker. Once the new app shell has downloaded, applying the update saves the game, messages the waiting worker to activate, and reloads the page when it takes control. A failed save blocks the update. `sw.js` replaces app-shell caches without deleting local storage. For an already installed app that predates the update buttons, open it online, close all game windows/tabs, then reopen it.
 
 ## Automation API
 
@@ -42,6 +50,7 @@ Visited systems expose a `stations` array. The legacy `station` field points to 
 | `renameFleet` | `fleetId`, `name` (trimmed; empty restores the default ID) |
 | `cancelProduction` | `systemId`, `queue` (`building` or `ships`), `index` (zero-based index in the latest observation) |
 | `research` | `technology` (a key from `config/development.js`) |
+| `buyScience` | None; buys the maximum affordable whole points at `5 × systems owned` credits per point and requires at least one owned system |
 
 For example, from the browser console during a new game:
 

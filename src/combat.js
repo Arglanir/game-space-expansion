@@ -9,9 +9,10 @@
  */
 
 import { conflict } from '../config/conflict.js';
-import { random, recordEvent } from './campaign.js';
+import { playerId, random, recordEvent } from './campaign.js';
 import { sites, systemOutput, technologyMultiplier } from './development.js';
 import { dockedFleet } from './fleets.js';
+import { countDefeatedOpponent, updateTerritoryRecords } from './statistics.js';
 
 const fleetStrength = (state, fleet) => fleet.shipCount * technologyMultiplier(state.factions[fleet.ownerId], 'fleetStrength');
 
@@ -21,11 +22,21 @@ function hits(state, strength, years) {
   return whole + (expected > whole && random(state) < expected - whole ? 1 : 0);
 }
 
+function removeShips(state, fleet, damage, attackerId) {
+  const lost = Math.min(fleet.shipCount, damage);
+  if (!lost) return;
+  fleet.shipCount -= lost;
+  if (!state.statistics) return;
+  if (fleet.ownerId === playerId) state.statistics.shipsLost += lost;
+  else if (attackerId === playerId) state.statistics.enemyShipsDestroyed += lost;
+  if (!fleet.shipCount) countDefeatedOpponent(state, fleet.ownerId, attackerId);
+}
+
 export function skirmish(state, first, second, years) {
   const damageToFirst = hits(state, fleetStrength(state, second), years);
   const damageToSecond = hits(state, fleetStrength(state, first), years);
-  first.shipCount = Math.max(0, first.shipCount - damageToFirst);
-  second.shipCount = Math.max(0, second.shipCount - damageToSecond);
+  removeShips(state, first, damageToFirst, second.ownerId);
+  removeShips(state, second, damageToSecond, first.ownerId);
 }
 
 export function publicSystem(state, observerId, system) {
@@ -45,10 +56,10 @@ export function publicSystem(state, observerId, system) {
   return { ...visibleSystem, ...publicFields };
 }
 
-function removeTarget(state, system, defender) {
+function removeTarget(state, system, defender, attackerId) {
   const targets = [];
   const priority = conflict.priorityTargetWeight;
-  if (defender?.shipCount) targets.push({ weight: defender.shipCount * priority, remove: () => { defender.shipCount -= 1; } });
+  if (defender?.shipCount) targets.push({ weight: defender.shipCount * priority, remove: () => removeShips(state, defender, 1, attackerId) });
   for (const body of sites(system)) {
     for (const [index, type] of body.buildings.entries()) {
       targets.push({ weight: type === 'defense' ? priority : 1, remove: () => body.buildings.splice(index, 1) });
@@ -77,6 +88,11 @@ function capture(state, system, conqueror) {
   const details = { systemId: system.id, attackerId: conqueror };
   state.factions[conqueror].attacks += 1;
   system.ownerId = sites(system).some(body => body.population > 0) ? conqueror : null;
+  if (state.statistics && system.ownerId === playerId) {
+    state.statistics.systemsConquered += 1;
+    updateTerritoryRecords(state);
+  }
+  countDefeatedOpponent(state, formerOwner, conqueror);
   system.buildQueue = [];
   system.shipQueue = [];
   recordEvent(state, 'conqueredEvent', conqueror, details);
@@ -102,20 +118,22 @@ export function resolveCombat(state, years) {
       if (guarding) {
         const losses = hits(state, guarding, years);
         const damage = hits(state, fleetStrength(state, attacker), years);
-        for (let hit = 0; hit < damage && (defender?.shipCount || defense() > 0); hit += 1) removeTarget(state, system, defender);
-        attacker.shipCount = Math.max(0, attacker.shipCount - losses);
+        for (let hit = 0; hit < damage && (defender?.shipCount || defense() > 0); hit += 1) removeTarget(state, system, defender, attacker.ownerId);
+        removeShips(state, attacker, losses, system.ownerId);
       }
       if (attacker.shipCount && !defender?.shipCount && !defense()) capture(state, system, attacker.ownerId);
     }
     if (!system.stations.length && !system.bodies.some(body => body.population > 0)) {
+      const formerOwner = system.ownerId;
       system.ownerId = null;
       system.shipQueue = [];
+      if (formerOwner && attacker) countDefeatedOpponent(state, formerOwner, attacker.ownerId);
     }
     if (system.pirates) {
       const owner = system.ownerId;
       const fleet = local.find(candidate => candidate.ownerId === owner && candidate.shipCount > 0);
       const damage = hits(state, defense() + (fleet ? fleetStrength(state, fleet) : 0), years);
-      if (fleet) fleet.shipCount = Math.max(0, fleet.shipCount - hits(state, system.pirates, years));
+      if (fleet) removeShips(state, fleet, hits(state, system.pirates, years));
       system.pirates = Math.max(0, system.pirates - damage);
       if (!system.pirates && owner) recordEvent(state, 'piratesClearedEvent', owner, { systemId: system.id });
     }

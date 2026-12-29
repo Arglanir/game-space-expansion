@@ -10,6 +10,8 @@
 
 import { conflict } from '../config/conflict.js';
 
+export const playerId = 'player';
+
 export function random(state) {
   state.randomSeed = (Math.imul(state.randomSeed, 1664525) + 1013904223) >>> 0;
   return state.randomSeed / 2 ** 32;
@@ -109,7 +111,7 @@ export function checkVictory(state) {
     if (active.length === 1) state.outcome.winnerId = active[0];
     return;
   }
-  if (active.length === 1 || !active.includes('player')) {
-    state.outcome = { winnerId: active.length === 1 ? active[0] : null, playerEliminated: !active.includes('player'), year: state.year };
+  if (active.length === 1 || !active.includes(playerId)) {
+    state.outcome = { winnerId: active.length === 1 ? active[0] : null, playerEliminated: !active.includes(playerId), year: state.year };
   }
 }

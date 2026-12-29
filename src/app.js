@@ -22,6 +22,7 @@ import { escapeHtml, resolveLanguage, scenarioBriefing, translator } from './i18
 import { galaxyMap } from './map.js';
 import { renderRulesView } from './rules-view.js';
 import { scenarios } from './scenarios.js';
+import { combineStatistics } from './statistics.js';
 
 const saveKey = 'space-expansion.save';
 const languageKey = 'space-expansion.language';
@@ -48,6 +49,7 @@ let percentage;
 let state = null;
 let showText = true;
 let scenarioRecords = {};
+let statisticsHistory;
 let selectedScenarioId;
 let selectedSystemId = 's1';
 let selectedFleetId = null;
@@ -103,7 +105,6 @@ function save() {
   if (!state) return true;
   lastSaved = performance.now();
   try {
-    localStorage.setItem(saveKey, JSON.stringify(state));
     const id = state.scenario?.id;
     const time = state.outcome?.year;
     if (id && state.outcome?.winnerId === playerId && time < (scenarioRecords[id] ?? Infinity)) {
@@ -111,6 +112,8 @@ function save() {
       localStorage.setItem(scenarioRecordsKey, JSON.stringify(records));
       scenarioRecords = records;
     }
+    // Store the current game and past totals together to avoid counting a game twice.
+    localStorage.setItem(saveKey, JSON.stringify({ ...state, statisticsHistory }));
   } catch {
     if (storageProblem !== 'saveUnavailable') showNotice('saveUnavailable');
     showStorageProblem('saveUnavailable');
@@ -136,7 +139,12 @@ function load() {
     autoPause = localStorage.getItem('space-expansion.auto-pause') === 'true';
     const raw = localStorage.getItem(saveKey);
     if (!raw) return;
-    state = loadGame(JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    if (saved) {
+      const { statisticsHistory: history, ...game } = saved;
+      statisticsHistory = history;
+      state = loadGame(game);
+    }
     if (!state) storageProblem = 'saveUnreadable';
   } catch (error) {
     storageProblem = error instanceof SyntaxError ? 'saveUnreadable' : 'saveUnavailable';
@@ -156,6 +164,7 @@ function localize() {
     if (element.classList.contains('view-button')) element.title = label;
   }
   renderRulesView(byId('rules-content'), { language, text, format });
+  if (menu.dataset.page === 'successes') renderStatistics();
   if (storageProblem) showStorageProblem(storageProblem);
   if (!byId('game').hidden) {
     drawnEvents = null;
@@ -976,8 +985,28 @@ function renderScenarioBriefing(id) {
   byId('scenario-steps').innerHTML = steps.map(step => `<li>${escapeHtml(step)}</li>`).join('');
 }
 
+function renderStatistics() {
+  const stats = combineStatistics(statisticsHistory, state?.statistics);
+  const groups = [
+    ['statisticsGames', ['gamesStarted', 'gamesWon', 'opponentsDefeated']],
+    ['statisticsExpansion', ['systemsConquered', 'planetsColonized', 'populationGained', 'peakPopulation', 'peakSystems']],
+    ['fleetMenu', ['shipsBuilt', 'enemyShipsDestroyed', 'shipsLost']],
+    ['statisticsEconomy', ['technologyUpgrades', 'scienceProduced', 'creditsProduced']],
+  ].map(([title, keys]) => [title, keys.map(key => [text(key), format(stats[key])])]);
+  groups.push(['statisticsTechnologyRecords', Object.entries(stats.technologyRecords).map(([key, level]) => [text(key), format(level)])]);
+  groups.push(['statisticsScenarioRecords', Object.keys(scenarios).map(id => {
+    const time = scenarioRecords[id];
+    return [scenarioBriefing(language, id).title,
+      time === undefined ? text('scenarioNoRecord') : text('scenarioRecord', { time: format(time) })];
+  })]);
+  byId('statistics-content').innerHTML = groups.map(([title, rows]) => `<section>
+    <h2>${text(title)}</h2><dl>${rows.map(([label, value]) =>
+      `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl></section>`).join('');
+}
+
 function showMenuPage(name, returningFrom) {
   if (name === 'campaign') renderScenarioList();
+  if (name === 'successes') renderStatistics();
   const page = menuPages.get(name);
   const heading = page.querySelector('h1');
   for (const section of menuPages.values()) section.hidden = section !== page;
@@ -1058,12 +1087,22 @@ byId('language').addEventListener('change', event => {
 });
 function startNewGame(createState) {
   if ((state || storageProblem === 'saveUnreadable') && !window.confirm(text('replaceSave'))) return;
+  const previousState = state;
+  const previousHistory = statisticsHistory;
+  if (state) statisticsHistory = combineStatistics(statisticsHistory, state.statistics);
   state = createState();
-  storageProblem = undefined;
-  byId('storage-message').hidden = true;
+  const saved = save();
+  if (!saved && previousState) {
+    state = previousState;
+    statisticsHistory = previousHistory;
+    return;
+  }
+  if (saved) {
+    storageProblem = undefined;
+    byId('storage-message').hidden = true;
+  }
   menu.close();
   enterGame();
-  save();
 }
 
 byId('launch-scenario').addEventListener('click', () => {

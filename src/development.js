@@ -164,14 +164,24 @@ function advanceShipQueue(system, work) {
   return completed;
 }
 
-export function advanceDevelopment(system, faction, years) {
+export function advanceDevelopment(system, faction, years, stats) {
   const output = systemOutput(system, faction);
-  faction.credits += output.income * years;
-  faction.science += output.science * years;
+  const credits = output.income * years;
+  const science = output.science * years;
+  faction.credits += credits;
+  faction.science += science;
+  if (stats) {
+    stats.creditsProduced += credits;
+    stats.scienceProduced += science;
+  }
   for (const body of system.bodies) {
     if (!body.population) continue;
     const { capacity, growth } = climate(body, faction);
-    if (body.population < capacity) body.population = Math.min(capacity, body.population + growth * years);
+    if (body.population < capacity) {
+      const nextPopulation = Math.min(capacity, body.population + growth * years);
+      if (stats) stats.populationGained += nextPopulation - body.population;
+      body.population = nextPopulation;
+    }
   }
   const work = output.production * years;
   const competing = system.buildQueue.length > 0 && system.shipQueue.length > 0 && output.shipRate > 0;

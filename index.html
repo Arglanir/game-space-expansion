@@ -144,6 +144,7 @@ Description : Game shell, navigation, campaign views, and setup form.
         <button type="button" class="primary" id="continue" data-text="continueGame" hidden>Continue game</button>
         <button type="button" data-menu-target="new-game" data-text="newGame">New game</button>
         <button type="button" data-menu-target="rules" data-text="rules">Rules</button>
+        <button type="button" data-menu-target="successes" data-text="successes">Achievements</button>
         <button type="button" data-menu-target="settings" data-text="settings">Settings</button>
       </div>
     </section>
@@ -165,6 +166,11 @@ Description : Game shell, navigation, campaign views, and setup form.
     <section class="menu-page" data-menu-page="rules" data-menu-parent="main" hidden>
       <h1 id="rules-title" data-text="rules" tabindex="-1">Rules</h1>
       <div id="rules-content"></div>
+    </section>
+    <section class="menu-page" data-menu-page="successes" data-menu-parent="main" hidden>
+      <h1 id="successes-title" data-text="successes" tabindex="-1">Achievements</h1>
+      <p class="muted" data-text="statisticsHistory">Totals are tracked on this device and include the current game.</p>
+      <div id="statistics-content"></div>
     </section>
     <section class="menu-page" data-menu-page="new-game" data-menu-parent="main" hidden>
       <h1 id="new-game-title" data-text="newGame" tabindex="-1">New game</h1>

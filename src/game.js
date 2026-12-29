@@ -13,14 +13,15 @@ import { conflict } from '../config/conflict.js';
 import { distance, makeGalaxy } from './galaxy.js';
 import { advanceDevelopment, develop, freeSlots, initializeDevelopment, makeStation, stationCost, withdrawPopulation } from './development.js';
 import { playAi } from './ai.js';
-import { checkAchievements, checkVictory, initializeCampaign, isActive, random, recordEvent } from './campaign.js';
+import { checkAchievements, checkVictory, initializeCampaign, isActive, playerId, random, recordEvent } from './campaign.js';
 import { publicSystem, resolveCombat, skirmish, spawnPirates } from './combat.js';
 import { addShips, advanceFleets, detectedShips, dockedFleet, setCourse, visibleFleets } from './fleets.js';
 import { makeScenarioSystems, scenarios } from './scenarios.js';
+import { initializeStatistics, updateTerritoryRecords } from './statistics.js';
 
 export { dockedFleet } from './fleets.js';
+export { playerId } from './campaign.js';
 
-export const playerId = 'player';
 export const saveVersion = 4;
 
 export function maxOpponents(count) {
@@ -62,6 +63,7 @@ export function createGame({ count, seed, opponents = 0, difficulty = 'mixed' })
   }
   initializeDevelopment(state, homes.map(system => system.bodies[0].id));
   initializeCampaign(state);
+  initializeStatistics(state);
   return state;
 }
 
@@ -90,6 +92,7 @@ export function createScenario(id) {
     state.fleets.push({ id: `f${state.nextFleetId++}`, ownerId, shipCount, targetId, systemId: null,
       followId: null, x: target.x + x, y: target.y + y });
   }
+  initializeStatistics(state);
   return state;
 }
 
@@ -129,6 +132,7 @@ export function loadGame(saved) {
   }
   checkScenarioTip(saved);
   checkCloakedFleetWarning(saved);
+  initializeStatistics(saved);
   return saved;
 }
 
@@ -151,26 +155,29 @@ function checkScenarioTip(state) {
 function checkOutcome(state) {
   if (!state.scenario) {
     checkVictory(state);
-    return;
+  } else if (!state.outcome) {
+    const won = scenarios[state.scenario.id].objective(state);
+    const playerEliminated = !isActive(state, playerId);
+    if (won || playerEliminated) {
+      state.outcome = { winnerId: won ? playerId : null, playerEliminated, year: state.year };
+      state.paused = true;
+    }
   }
-  if (state.outcome) return;
-  const won = scenarios[state.scenario.id].objective(state);
-  const playerEliminated = !isActive(state, playerId);
-  if (won || playerEliminated) {
-    state.outcome = { winnerId: won ? playerId : null, playerEliminated, year: state.year };
-    state.paused = true;
-  }
+  state.statistics.gamesWon = Number(state.outcome?.winnerId === playerId);
 }
 
 function advanceStep(state, years) {
   for (const system of state.systems) {
     if (!system.ownerId) continue;
-    const ships = advanceDevelopment(system, state.factions[system.ownerId], years);
+    const stats = system.ownerId === playerId ? state.statistics : undefined;
+    const ships = advanceDevelopment(system, state.factions[system.ownerId], years, stats);
     if (ships) {
       addShips(state, system.ownerId, system, ships);
+      if (stats) stats.shipsBuilt += ships;
       if (system.ownerId === playerId && state.scenario?.id === 'rebirth') state.scenario.hasBuiltShips = true;
     }
   }
+  updateTerritoryRecords(state);
   state.year += years;
   advanceFleets(state, years, skirmish);
   resolveCombat(state, years);
@@ -243,6 +250,11 @@ function settle(state, actorId, order) {
     system.nextStationNumber += 1;
   }
   else body.population = 1;
+  if (actorId === playerId) {
+    if (!station && body.type === 'planet') state.statistics.planetsColonized += 1;
+    if (!station && order.source === 'ships') state.statistics.populationGained += 1;
+    updateTerritoryRecords(state);
+  }
   return success;
 }
 
@@ -274,7 +286,12 @@ function executeOrder(state, actorId, order) {
     case 'buyScience':
     case 'research': {
       const error = develop(state, actorId, order);
-      return error ? fail(error) : success;
+      if (error) return fail(error);
+      if (actorId === playerId && order.type === 'research') {
+        state.statistics.technologyUpgrades += 1;
+        state.statistics.technologyRecords[order.technology] = state.factions[actorId].technologies[order.technology];
+      }
+      return success;
     }
     default:
       return fail('invalidOrder');

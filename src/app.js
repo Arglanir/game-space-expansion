@@ -100,7 +100,7 @@ function showStorageProblem(key) {
 }
 
 function save() {
-  if (!state) return;
+  if (!state) return true;
   lastSaved = performance.now();
   try {
     localStorage.setItem(saveKey, JSON.stringify(state));
@@ -114,7 +114,9 @@ function save() {
   } catch {
     if (storageProblem !== 'saveUnavailable') showNotice('saveUnavailable');
     showStorageProblem('saveUnavailable');
+    return false;
   }
+  return true;
 }
 
 function loadScenarioRecords() {
@@ -1112,6 +1114,91 @@ if (state) {
 else for (const name of Object.keys(views)) byId(`${name}-tab`).disabled = true;
 setInterval(tick, 100);
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline setup failed:', error));
+function setupGameUpdates() {
+  const checkButton = byId('check-update');
+  const applyButton = byId('apply-update');
+  const status = byId('update-status');
+  const showStatus = key => {
+    status.dataset.text = key;
+    status.textContent = text(key);
+    status.hidden = false;
+  };
+  if (!('serviceWorker' in navigator)) {
+    showStatus('updateUnavailable');
+    return;
+  }
+
+  const workers = navigator.serviceWorker;
+  let registration;
+  let downloadedUpdate;
+  // Keep the check available to retry if registration fails while offline.
+  const register = async () => registration ??= await workers.register('./sw.js', { updateViaCache: 'none' });
+  register().catch(error => console.warn('Offline setup failed:', error));
+  checkButton.disabled = false;
+
+  checkButton.addEventListener('click', async () => {
+    checkButton.disabled = true;
+    applyButton.hidden = true;
+    showStatus('updateChecking');
+    try {
+      const current = await register();
+      if (!current.waiting && !current.installing) await current.update();
+      const installing = current.installing;
+      if (installing) {
+        await new Promise((resolve, reject) => {
+          const checkState = () => {
+            if (['installing', 'parsed'].includes(installing.state)) return;
+            installing.removeEventListener('statechange', checkState);
+            if (installing.state === 'redundant') reject(new Error('Update installation failed'));
+            else resolve();
+          };
+          installing.addEventListener('statechange', checkState);
+          checkState();
+        });
+      }
+      downloadedUpdate = current.waiting;
+      applyButton.hidden = !downloadedUpdate;
+      showStatus(downloadedUpdate ? 'updateAvailable' : 'updateCurrent');
+    } catch {
+      showStatus('updateFailed');
+    } finally {
+      checkButton.disabled = false;
+    }
+  });
+
+  applyButton.addEventListener('click', () => {
+    if (!save()) {
+      showStatus('updateSaveFailed');
+      return;
+    }
+    if (workers.controller === downloadedUpdate) {
+      location.reload();
+      return;
+    }
+    const update = registration.waiting;
+    if (!update) {
+      applyButton.hidden = true;
+      showStatus('updateFailed');
+      return;
+    }
+    checkButton.disabled = true;
+    applyButton.disabled = true;
+    showStatus('updateApplying');
+    const reloadWhenControlled = () => {
+      if (workers.controller !== update) return;
+      clearTimeout(timeout);
+      workers.removeEventListener('controllerchange', reloadWhenControlled);
+      location.reload();
+    };
+    const timeout = setTimeout(() => {
+      workers.removeEventListener('controllerchange', reloadWhenControlled);
+      checkButton.disabled = false;
+      applyButton.disabled = false;
+      showStatus('updateFailed');
+    }, 15000);
+    workers.addEventListener('controllerchange', reloadWhenControlled);
+    update.postMessage({ type: 'SKIP_WAITING' });
+  });
 }
+
+setupGameUpdates();

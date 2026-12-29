@@ -8,7 +8,7 @@
  * - fetch listener: Serve game pages and assets from the current cache.
  */
 
-const cacheName = 'space-expansion-v30';
+const cacheName = 'space-expansion-v31';
 const appShell = [
   './index.html', './styles.css', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png',
@@ -21,6 +21,10 @@ const appShell = [
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll(appShell.map(path => new Request(path, { cache: 'reload' })))));
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event => {

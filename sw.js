@@ -8,19 +8,32 @@
  * - fetch listener: Serve game pages and assets from the current cache.
  */
 
-const cacheName = 'space-expansion-v32';
+const cacheName = 'space-expansion-v36';
+const sampleIndex = './assets/music/samples/index.json';
 const appShell = [
   './index.html', './styles.css', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png',
   './config/game.js', './src/app.js', './src/galaxy.js', './src/game.js', './src/i18n.js', './src/map.js',
   './config/development.js', './src/development.js', './src/development-view.js',
   './config/conflict.js', './src/fleets.js', './src/campaign.js', './src/combat.js', './src/ai.js',
-  './src/rules-view.js', './src/scenarios.js', './src/statistics.js',
+  './src/rules-view.js', './src/scenarios.js', './src/statistics.js', './src/music.js',
+  './assets/music/partition.json', './assets/music/score.js', './assets/music/player.js', sampleIndex,
+  './assets/music/editor.html', './assets/music/editor.css', './assets/music/editor.js',
+  './assets/music/measures.js',
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache =>
-    cache.addAll(appShell.map(path => new Request(path, { cache: 'reload' })))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(appShell.map(path => new Request(path, { cache: 'reload' })));
+    try {
+      const index = await (await cache.match(sampleIndex)).json();
+      const paths = Object.entries(index).filter(([id, notes]) => /^[a-z][a-z0-9_-]{0,39}$/.test(id) && Array.isArray(notes))
+        .flatMap(([id, notes]) => [...new Set(notes)].filter(note => Number.isInteger(note) && note >= 0 && note <= 127)
+          .map(note => `./assets/music/samples/${id}/${note}.wav`));
+      await Promise.allSettled(paths.map(path => cache.add(new Request(path, { cache: 'reload' }))));
+    } catch { /* Keep the game available with synthesized music. */ }
+  })());
 });
 
 self.addEventListener('message', event => {
@@ -49,5 +62,13 @@ self.addEventListener('fetch', event => {
   } else if (appShell.includes(`./${path}`)) {
     event.respondWith(caches.open(cacheName).then(async cache =>
       (await cache.match(`./${path}`)) ?? fetch(event.request)));
+  } else if (/^assets\/music\/samples\/[a-z][a-z0-9_-]{0,39}\/\d{1,3}\.wav$/.test(path)) {
+    event.respondWith(caches.open(cacheName).then(async cache => {
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      const response = await fetch(event.request);
+      if (response.ok) await cache.put(event.request, response.clone()).catch(() => {});
+      return response;
+    }));
   }
 });

@@ -1,0 +1,91 @@
+:root {
+  color-scheme: dark;
+  font: 15px/1.45 system-ui, sans-serif;
+  color: #e8eefc;
+  background: #101626;
+  --gutter: 5.5rem;
+  --row: 24px;
+}
+
+body { margin: 1rem auto; padding: 0 1rem; max-width: 100rem; }
+h1, header p { margin: 0 0 .45rem; }
+header { margin-bottom: 1rem; }
+.toolbar, .group, #tracks { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.toolbar { margin: .65rem 0; }
+button, input, select, textarea { font: inherit; }
+button, input, select, textarea { background: #202b42; color: inherit; border: 1px solid #5b6d90; border-radius: .3rem; }
+button, select { padding: .35rem .55rem; }
+button:enabled, select { cursor: pointer; }
+button:disabled { opacity: .48; }
+button[aria-selected="true"] { background: #345e8d; border-color: #8dcaff; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, #roll:focus-visible { outline: 2px solid #a9e6ff; outline-offset: 1px; }
+input { padding: .24rem; }
+input[type="number"] { width: 6ch; }
+#track-id { width: 10rem; }
+#status { margin: .5rem 0; min-height: 1.5em; color: #bad9ff; }
+#status[data-error] { color: #ffadad; }
+
+#roll {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--gutter) max-content;
+  grid-template-rows: 2rem auto;
+  max-height: min(52vh, 40rem);
+  overflow: auto;
+  border: 1px solid #5b6d90;
+  border-radius: .35rem;
+  background: #171f32;
+}
+#roll::before { content: 'Note MIDI'; position: sticky; top: 0; left: 0; z-index: 4; grid-area: 1 / 1; padding: .25rem; background: #202b42; }
+#timeline { grid-area: 1 / 2; position: sticky; top: 0; z-index: 3; background: #202b42; }
+#timeline button { position: absolute; top: 0; bottom: 0; padding: 0 .25rem; font-size: .85rem; overflow: hidden; border-radius: 0; }
+#timeline button[aria-pressed="true"] { background: #345e8d; }
+#pitches { grid-area: 2 / 1; position: sticky; left: 0; z-index: 2; background: #202b42; text-align: right; }
+#pitches span { display: block; box-sizing: border-box; height: var(--row); padding-right: .5rem; border-bottom: 1px solid #36425a; }
+#grid { grid-area: 2 / 2; position: relative; cursor: crosshair; touch-action: pan-x pan-y; user-select: none; }
+#grid.draw-touch { touch-action: none; }
+#lines, #notes { position: absolute; inset: 0; pointer-events: none; }
+.row { height: var(--row); box-sizing: border-box; border-bottom: 1px solid #36425a; }
+.accidental { background: #080e1c55; }
+[data-scale-role="root"] { --scale-hue: 30; }
+[data-scale-role="chord"] { --scale-hue: 62; }
+[data-scale-role="scale"] { --scale-hue: 135; }
+.row[data-scale-role], #pitches [data-scale-role] { background: hsl(var(--scale-hue) 48% 38% / 0.42); }
+.measure-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid #6981a8; }
+.note { position: absolute; box-sizing: border-box; height: calc(var(--row) - 4px); background: #6fbaf2; border: 1px solid #a9e6ff; border-radius: .25rem; pointer-events: auto; cursor: move; }
+.note.selected { background: #fdc872; border-color: #fff0ca; }
+.note.preview { opacity: .65; pointer-events: none; }
+.handle { position: absolute; top: 0; right: 0; bottom: 0; width: min(8px, 30%); border-left: 1px solid #13264155; cursor: ew-resize; }
+#cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffe18a; pointer-events: none; }
+
+textarea { display: block; box-sizing: border-box; width: 100%; margin-top: .3rem; padding: .55rem; font-family: ui-monospace, monospace; }
+.with-tooltip { position: relative; max-width: 100%; }
+.with-tooltip [role="tooltip"] {
+  visibility: hidden;
+  position: absolute;
+  z-index: 5;
+  bottom: 100%;
+  left: var(--tooltip-offset, 0);
+  box-sizing: border-box;
+  width: min(16rem, calc(100vw - 2rem));
+  padding: .4rem .6rem;
+  border: 1px solid #5b6d90;
+  border-radius: .3rem;
+  background: #202b42;
+  font-size: .85rem;
+}
+.with-tooltip:hover [role="tooltip"], .with-tooltip:focus-within [role="tooltip"] { visibility: visible; }
+
+#copy-dialog {
+  width: min(30rem, calc(100% - 3rem));
+  box-sizing: border-box;
+  color: inherit;
+  background: #202b42;
+  border: 1px solid #5b6d90;
+  border-radius: .35rem;
+}
+#copy-dialog::backdrop { background: #080e1caa; }
+#copy-title { margin: 0; }
+.measure-fields { display: grid; gap: .55rem; margin: .75rem 0; }
+.measure-fields label { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+#copy-error { color: #ffadad; }

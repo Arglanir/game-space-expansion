@@ -99,11 +99,14 @@ function capture(state, system, conqueror) {
   recordEvent(state, 'lostSystemEvent', formerOwner, details);
 }
 
-export function resolveCombat(state, years) {
+export function resolveCombat(state, years, reportCombat) {
   for (const system of state.systems) {
     const local = state.fleets.filter(fleet => fleet.systemId === system.id && fleet.shipCount > 0);
     if (!system.ownerId) {
-      if (local.length > 1) skirmish(state, local[0], local[1], years);
+      if (local.length > 1) {
+        reportCombat?.(local[0].ownerId, local[1].ownerId);
+        skirmish(state, local[0], local[1], years);
+      }
       continue;
     }
     const defense = () => systemOutput(system, state.factions[system.ownerId]).defense * conflict.defenseShipEquivalent;
@@ -114,6 +117,7 @@ export function resolveCombat(state, years) {
     }
     system.siegeOwnerId = attacker ? system.ownerId : null;
     if (attacker) {
+      reportCombat?.(system.ownerId, attacker.ownerId);
       const guarding = defense() + (defender ? fleetStrength(state, defender) : 0);
       if (guarding) {
         const losses = hits(state, guarding, years);
@@ -131,6 +135,7 @@ export function resolveCombat(state, years) {
     }
     if (system.pirates) {
       const owner = system.ownerId;
+      reportCombat?.(owner);
       const fleet = local.find(candidate => candidate.ownerId === owner && candidate.shipCount > 0);
       const damage = hits(state, defense() + (fleet ? fleetStrength(state, fleet) : 0), years);
       if (fleet) removeShips(state, fleet, hits(state, system.pirates, years));

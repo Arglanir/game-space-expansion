@@ -159,6 +159,10 @@ Description : Game shell, navigation, campaign views, and setup form.
       </label>
       <label><input type="checkbox" id="auto-pause"> <span data-text="autoPauseEvents">Pause on arrivals, attacks and raids</span></label>
       <label><input type="checkbox" id="show-text" checked> <span data-text="showText">Text</span></label>
+      <label class="field" for="music-volume"><span data-text="musicVolume">Music volume</span>
+        <input id="music-volume" type="range" min="0" max="100" value="0">
+        <output id="music-volume-value" for="music-volume">0%</output>
+      </label>
       <button type="button" id="check-update" data-text="checkUpdate" disabled>Check for updates</button>
       <button type="button" id="apply-update" data-text="applyUpdate" hidden>Update and reload</button>
       <p id="update-status" class="muted" role="status" hidden></p>

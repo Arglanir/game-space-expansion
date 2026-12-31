@@ -28,8 +28,16 @@ Space Expansionist is a client-side browser strategy game for desktop and Androi
 ## Saves, statistics and updates
 
 - `src/game.js` loads versioned saves (current schema: **4**) and migrates older saves; `src/app.js` owns browser persistence. `space-expansion.save` contains the current game and cumulative statistics from replaced games. `src/statistics.js` combines additive counters and takes the maximum for records. Current-game counters travel with the save and are only folded into past totals when the game is replaced.
-- Best scenario times live separately in `space-expansion.scenario-records`, so they survive starting a new game. Language, Text and auto-pause preferences are also separate local storage entries. Use one running game per origin/profile because tabs share storage.
+- Best scenario times live separately in `space-expansion.scenario-records`, so they survive starting a new game. Language, Text, auto-pause and music volume preferences are also separate local storage entries. Use one running game per origin/profile because tabs share storage.
 - Settings checks for a new service worker. Once the new app shell has downloaded, applying the update saves the game, messages the waiting worker to activate, and reloads the page when it takes control. A failed save blocks the update. `sw.js` replaces app-shell caches without deleting local storage. For an already installed app that predates the update buttons, open it online, close all game windows/tabs, then reopen it.
+
+## Music
+
+Open `assets/music/editor.html` on the same static HTTP server as the game. The editor loads `assets/music/partition.json` and exports an edited copy; replace the repository file with that copy to change the in-game soundtrack. It can also exchange a single instrument's JSON note array. The game offers **Music volume** in Settings (default: muted).
+
+The score stores MIDI pitches and velocities, with note positions and durations in ticks (`ticksPerQuarter`). `normal` and `combat` share the `tempo` map and `measureBoundaries`, whose last entry marks the end of the loop. Empty `combat` uses `normal`. The optional `finale` variant uses the same format and plays once through the end of its last note; an absent or empty finale fades the soundtrack out.
+
+For recorded sounds, add mono PCM WAV files named by their sounding MIDI pitch, e.g. `assets/music/samples/flute/72.wav`. List the available pitches in `assets/music/samples/index.json`, e.g. `{ "flute": [72, 78] }`. The shared Web Audio player transposes the nearest installed sample, or synthesizes the instrument if none is available. Update the service worker cache version when deploying changed music or samples.
 
 ## Automation API
 

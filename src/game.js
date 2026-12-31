@@ -166,7 +166,7 @@ function checkOutcome(state) {
   state.statistics.gamesWon = Number(state.outcome?.winnerId === playerId);
 }
 
-function advanceStep(state, years) {
+function advanceStep(state, years, reportCombat) {
   for (const system of state.systems) {
     if (!system.ownerId) continue;
     const stats = system.ownerId === playerId ? state.statistics : undefined;
@@ -179,8 +179,11 @@ function advanceStep(state, years) {
   }
   updateTerritoryRecords(state);
   state.year += years;
-  advanceFleets(state, years, skirmish);
-  resolveCombat(state, years);
+  advanceFleets(state, years, reportCombat ? (game, first, second, duration) => {
+    reportCombat(first.ownerId, second.ownerId);
+    skirmish(game, first, second, duration);
+  } : skirmish);
+  resolveCombat(state, years, reportCombat);
   if (!state.scenario) spawnPirates(state);
   checkAchievements(state);
   checkOutcome(state);
@@ -197,13 +200,13 @@ function advanceStep(state, years) {
   }
 }
 
-export function advanceGame(state, years) {
+export function advanceGame(state, years, reportCombat) {
   // Limit work performed with stale rates when a build completes during a long update.
   const maxStep = 0.1;
   const previousOutcome = state.outcome;
   for (let elapsed = 0; elapsed < years;) {
     const step = Math.min(maxStep, years - elapsed);
-    advanceStep(state, step);
+    advanceStep(state, step, reportCombat);
     if (state.scenario && !previousOutcome && state.outcome) break;
     elapsed += step;
   }

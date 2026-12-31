@@ -20,6 +20,7 @@ import { comparableVisibility, detectedShips, pursuitPoint, visibleFleets } from
 import { icon, renderResearchView, renderSystemView, updateResearchView, updateSystemView } from './development-view.js';
 import { escapeHtml, resolveLanguage, scenarioBriefing, translator } from './i18n.js';
 import { galaxyMap } from './map.js';
+import { gameMusic } from './music.js';
 import { renderRulesView } from './rules-view.js';
 import { scenarios } from './scenarios.js';
 import { combineStatistics } from './statistics.js';
@@ -27,6 +28,7 @@ import { combineStatistics } from './statistics.js';
 const saveKey = 'space-expansion.save';
 const languageKey = 'space-expansion.language';
 const showTextKey = 'space-expansion.show-text';
+const musicVolumeKey = 'space-expansion.music-volume';
 const scenarioRecordsKey = 'space-expansion.scenario-records';
 const byId = id => document.getElementById(id);
 const menu = byId('menu');
@@ -69,6 +71,22 @@ let rosterSignature;
 let commandsMarkup;
 let alerts = [];
 let autoPause = false;
+let musicVolume = 10;
+let musicCombat = false;
+const music = gameMusic();
+
+function syncMusic() {
+  if (!state) return;
+  const moving = state.fleets.filter(fleet => fleet.ownerId === playerId && (fleet.targetId || fleet.followId)).length;
+  music.update(musicCombat, moving);
+}
+
+function resumeMusic(reset = false) {
+  if (!state) return;
+  music.start({ reset, ended: Boolean(state.outcome && !state.outcomeAcknowledged) });
+  syncMusic();
+  music.setHidden(document.hidden || menu.open);
+}
 
 const map = galaxyMap(mapViewport, {
   select: pickMarker,
@@ -137,6 +155,7 @@ function load() {
     languagePreference = localStorage.getItem(languageKey) ?? 'auto';
     showText = localStorage.getItem(showTextKey) !== 'false';
     autoPause = localStorage.getItem('space-expansion.auto-pause') === 'true';
+    musicVolume = Math.min(100, Math.max(0, Number(localStorage.getItem(musicVolumeKey)) || 10));
     const raw = localStorage.getItem(saveKey);
     if (!raw) return;
     const saved = JSON.parse(raw);
@@ -144,6 +163,7 @@ function load() {
       const { statisticsHistory: history, ...game } = saved;
       statisticsHistory = history;
       state = loadGame(game);
+      musicCombat = Boolean(state?.systems.some(system => system.ownerId === playerId && system.pirates > 0));
     }
     if (!state) storageProblem = 'saveUnreadable';
   } catch (error) {
@@ -721,7 +741,12 @@ function tick() {
   const previousTip = state.scenario?.tipStatus;
   const previousCloakedFleetWarning = state.cloakedFleetWarning;
   const previousEvent = state.events.at(-1);
-  advanceGame(state, elapsed / 1000 * state.speed / config.secondsPerYear);
+  musicCombat = false;
+  advanceGame(state, elapsed / 1000 * state.speed / config.secondsPerYear, (first, second) => {
+    if (first === playerId || second === playerId) musicCombat = true;
+  });
+  // A new raid can trigger an automatic pause before the next combat step.
+  musicCombat ||= state.systems.some(system => system.ownerId === playerId && system.pirates > 0);
   const added = state.events.slice(state.events.lastIndexOf(previousEvent) + 1)
     .filter(event => event.ownerId === playerId && ['arrivalEvent', 'attackEvent', 'piratesEvent'].includes(event.key));
   if (added.length) {
@@ -746,8 +771,10 @@ function tick() {
   }
   if (!previousOutcome && state.outcome) {
     state.paused = true;
+    music.end();
     save();
   }
+  syncMusic();
   renderLive();
   if (now - lastSaved > 3000 || previousTip !== state.scenario?.tipStatus
     || previousCloakedFleetWarning !== state.cloakedFleetWarning) save();
@@ -762,6 +789,7 @@ function submit(actorId, order) {
   if (!state) return { ok: false, error: 'invalidOrder' };
   const result = applyOrder(state, actorId, order);
   if (result.ok) {
+    syncMusic();
     const closesPanel = view === 'galaxy' && ['launch', 'redirect', 'followFleet', 'stop', 'colonize', 'buildShips'].includes(order.type);
     const restoreFocus = closesPanel && inspector.contains(document.activeElement);
     const opener = panelOpener;
@@ -945,6 +973,8 @@ byId('fit-map').addEventListener('click', map.fit);
 byId('continue-campaign').addEventListener('click', () => {
   state.outcomeAcknowledged = true;
   state.paused = false;
+  musicCombat = false;
+  resumeMusic(true);
   lastTick = performance.now();
   renderLive();
   save();
@@ -1035,10 +1065,14 @@ function openMenu() {
   byId('continue').hidden = !state;
   showMenuPage('main');
   menu.showModal();
+  music.setHidden(true);
 }
 
 byId('menu-button').addEventListener('click', openMenu);
-byId('continue').addEventListener('click', () => menu.close());
+byId('continue').addEventListener('click', () => {
+  menu.close();
+  resumeMusic();
+});
 menuBack.addEventListener('click', goBackInMenu);
 menu.addEventListener('click', event => {
   const trigger = event.target.closest('[data-menu-target]');
@@ -1064,6 +1098,17 @@ byId('show-text').addEventListener('change', event => {
     renderLive();
   }
 });
+function applyMusicVolume() {
+  byId('music-volume').value = musicVolume;
+  byId('music-volume-value').value = `${musicVolume}%`;
+  music.setVolume(musicVolume / 100);
+}
+byId('music-volume').addEventListener('input', event => {
+  musicVolume = event.target.valueAsNumber;
+  applyMusicVolume();
+  try { localStorage.setItem(musicVolumeKey, String(musicVolume)); }
+  catch { showStorageProblem('saveUnavailable'); }
+});
 function handleMenuDismissal(event) {
   if (menu.dataset.page !== 'main') {
     event.preventDefault();
@@ -1075,7 +1120,10 @@ menu.addEventListener('cancel', handleMenuDismissal);
 menu.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !event.defaultPrevented) handleMenuDismissal(event);
 });
-menu.addEventListener('close', () => { lastTick = performance.now(); });
+menu.addEventListener('close', () => {
+  lastTick = performance.now();
+  if (!menu.open) resumeMusic();
+});
 byId('language').addEventListener('change', event => {
   languagePreference = event.target.value;
   try {
@@ -1103,6 +1151,8 @@ function startNewGame(createState) {
   }
   menu.close();
   enterGame();
+  musicCombat = false;
+  resumeMusic(true);
 }
 
 byId('launch-scenario').addEventListener('click', () => {
@@ -1116,6 +1166,7 @@ byId('new-game').addEventListener('submit', event => {
 
 document.addEventListener('visibilitychange', () => {
   lastTick = performance.now();
+  music.setHidden(document.hidden || menu.open);
   if (document.hidden) save();
 });
 window.addEventListener('pagehide', save);
@@ -1124,6 +1175,7 @@ load();
 byId('language').value = languagePreference;
 byId('auto-pause').checked = autoPause;
 byId('show-text').checked = showText;
+applyMusicVolume();
 document.body.classList.toggle('compact-text', !showText);
 const countInput = byId('system-count');
 countInput.min = config.systemCount.min;

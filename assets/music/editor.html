@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Éditeur de musique · Space Expansionist</title>
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="editor.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Éditeur de musique</h1>
+    <p>Space Expansionist · Clique dans la grille pour poser une note, puis glisse pour la prolonger.</p>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Partition">
+      <label>Variant <select id="variant"></select></label>
+      <button id="duplicate" type="button">Copier normal vers combat</button>
+      <label>Grille (ticks) <input id="step" type="number" min="1" max="1000000" value="240"></label>
+      <button id="add-measure" type="button">Ajouter une mesure</button>
+      <button id="trim-measures" type="button" title="Retire les mesures vides à la fin de tous les variants">Supprimer les mesures en trop</button>
+      <button id="copy-measures" type="button" aria-haspopup="dialog">Copier des mesures</button>
+      <button id="clear-score" type="button">Tout effacer</button>
+      <div class="group" aria-label="Lecture">
+        <label>Mesure de départ <select id="measure"></select></label>
+        <button id="play" type="button">Écouter</button>
+        <button id="stop" type="button">Arrêter</button>
+        <label><input id="solo" type="checkbox"> Instrument seul</label>
+      </div>
+      <output id="metadata"></output>
+    </section>
+    <section class="toolbar" aria-label="Instruments">
+      <div id="tracks" role="tablist" aria-label="Instruments"></div>
+      <form id="add-track" class="group">
+        <label>Nouvel instrument <input id="track-id" required pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="contrebasse" list="instrument-names"></label>
+        <datalist id="instrument-names"><option value="contrebasse"><option value="harpe"><option value="flute"></datalist>
+        <button>Ajouter</button>
+      </form>
+      <button id="remove-track" type="button">Retirer l’instrument</button>
+    </section>
+    <div class="toolbar">
+      <label>Fondamentale <select id="root-note"></select></label>
+      <label><input id="minor-scale" type="checkbox"> Mineur</label>
+      <label>Note MIDI min. <input id="lowest" type="number" min="0" max="127"></label>
+      <label>Note MIDI max. <input id="highest" type="number" min="0" max="127"></label>
+      <label><input id="touch-draw" type="checkbox"> Dessin tactile</label>
+      <span>Fais glisser une note pour la déplacer, ou son bord droit pour ajuster la durée.</span>
+    </div>
+    <section id="roll" aria-label="Grille des notes" tabindex="0">
+      <div id="timeline"></div>
+      <div id="pitches" aria-hidden="true"></div>
+      <div id="grid">
+        <div id="lines"></div>
+        <div id="notes"></div>
+        <div id="cursor" hidden></div>
+      </div>
+    </section>
+    <form id="note-form" class="toolbar" aria-label="Note">
+      <label>Position <input id="tick" type="number" min="0" required value="0"></label>
+      <label>Durée <input id="duration" type="number" min="1" required value="240"></label>
+      <label>Note MIDI <input id="pitch" type="number" min="0" max="127" required value="60"></label>
+      <label>Vélocité <input id="velocity" type="number" min="1" max="127" required value="80"></label>
+      <button id="apply-note">Ajouter la note</button>
+      <button id="undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Annuler la modification (Ctrl+Z)</button>
+      <button id="deselect" type="button">Désélectionner</button>
+      <button id="delete-note" type="button">Supprimer la note</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section aria-label="Import et export JSON">
+      <label for="json">JSON — piste active ou partition complète</label>
+      <textarea id="json" rows="8" spellcheck="false"></textarea>
+      <div class="toolbar">
+        <span class="with-tooltip">
+          <button id="show-track" type="button" aria-describedby="help-show-track">Afficher la piste</button>
+          <span id="help-show-track" role="tooltip">Affiche dans la zone JSON les notes de l’instrument et du variant actifs.</span>
+        </span>
+        <span class="with-tooltip">
+          <button id="paste-track" type="button" aria-describedby="help-paste-track">Appliquer à la piste</button>
+          <span id="help-paste-track" role="tooltip">Remplace les notes de la piste active par le tableau JSON collé dans la zone.</span>
+        </span>
+        <span class="with-tooltip">
+          <button id="show-score" type="button" aria-describedby="help-show-score">Afficher la partition</button>
+          <span id="help-show-score" role="tooltip">Affiche dans la zone JSON la partition complète : tempo, mesures et tous les variants.</span>
+        </span>
+        <span class="with-tooltip">
+          <button id="paste-score" type="button" aria-describedby="help-paste-score">Importer la partition</button>
+          <span id="help-paste-score" role="tooltip">Remplace la partition ouverte par la partition complète collée dans la zone JSON.</span>
+        </span>
+        <span class="with-tooltip">
+          <button id="copy" type="button" aria-describedby="help-copy">Copier le JSON affiché</button>
+          <span id="help-copy" role="tooltip">Copie dans le presse-papiers le texte actuellement affiché dans la zone JSON.</span>
+        </span>
+        <span class="with-tooltip">
+          <button id="download" type="button" aria-describedby="help-download">Télécharger partition.json</button>
+          <span id="help-download" role="tooltip">Télécharge la partition complète telle qu’elle est dans l’éditeur.</span>
+        </span>
+        <span class="with-tooltip">
+          <label>Ouvrir un fichier <input id="file" type="file" accept=".json,application/json" aria-describedby="help-file"></label>
+          <span id="help-file" role="tooltip">Ouvre un fichier JSON de partition complète et remplace la partition ouverte.</span>
+        </span>
+      </div>
+    </section>
+  </main>
+  <dialog id="copy-dialog" aria-labelledby="copy-title" aria-describedby="copy-help">
+    <form id="copy-form">
+      <h2 id="copy-title">Copier des mesures</h2>
+      <p id="copy-help">Les deux bornes sont incluses. La copie s’applique à tous les variants.</p>
+      <div class="measure-fields">
+        <label>De la mesure <input id="copy-first" type="number" min="1" required autofocus></label>
+        <label>À la mesure <input id="copy-last" type="number" min="1" required></label>
+        <label>Destination (première mesure) <input id="copy-destination" type="number" min="1" required></label>
+      </div>
+      <label><input id="copy-insert" type="checkbox"> Insérer et décaler les mesures suivantes</label>
+      <p>Si la case est décochée, la copie remplace les mesures à destination. La partition s’allonge si nécessaire.</p>
+      <p id="copy-error" role="alert" hidden></p>
+      <div class="toolbar">
+        <button type="submit">Copier</button>
+        <button id="cancel-copy" type="button">Annuler</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

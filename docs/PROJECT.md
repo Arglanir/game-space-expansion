@@ -33,11 +33,11 @@ Space Expansionist is a client-side browser strategy game for desktop and Androi
 
 ## Music
 
-Open `assets/music/editor.html` on the same static HTTP server as the game. The editor loads `assets/music/partition.json` and exports an edited copy; replace the repository file with that copy to change the in-game soundtrack. It can also exchange a single instrument's JSON note array. The game offers **Music volume** in Settings (default: muted).
+Open `assets/music/editor.html` on the same static HTTP server as the game. The editor loads `assets/music/partition.json` and exports an edited copy; replace the repository file with that copy to change the in-game soundtrack. It can also exchange a single instrument's JSON note array. Use **Ignore samples** in the editor or turn off **Prefer recorded instruments** in game Settings to hear the synthesized sounds.
 
 The score stores MIDI pitches and velocities, with note positions and durations in ticks (`ticksPerQuarter`). `normal` and `combat` share the `tempo` map and `measureBoundaries`, whose last entry marks the end of the loop. Empty `combat` uses `normal`. The optional `finale` variant uses the same format and plays once through the end of its last note; an absent or empty finale fades the soundtrack out.
 
-For recorded sounds, add mono PCM WAV files named by their sounding MIDI pitch, e.g. `assets/music/samples/flute/72.wav`. List the available pitches in `assets/music/samples/index.json`, e.g. `{ "flute": [72, 78] }`. The shared Web Audio player transposes the nearest installed sample, or synthesizes the instrument if none is available. Update the service worker cache version when deploying changed music or samples.
+For recorded sounds, add mono PCM WAV files named by their sounding MIDI pitch, e.g. `assets/music/samples/flute/72.wav`. List the available pitches in `assets/music/samples/index.json`, e.g. `{ "flute": [72, 78] }`. The shared Web Audio player transposes the nearest installed sample, or synthesizes the instrument if none is available. Flute and double bass samples loop through their middle sustain to last until the note ends; harp samples keep their natural decay. Update the service worker cache version when deploying changed music or samples.
 
 ## Automation API
 

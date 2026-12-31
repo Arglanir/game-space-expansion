@@ -1,6 +1,39 @@
 import { hasNotes, instrumentId, sampleIndexUrl } from './score.js';
 
 const release = 0.18;
+const sustainedInstruments = new Set(['flute', 'contrebasse']);
+const frequency = note => 440 * 2 ** ((note - 69) / 12);
+
+function prepareSustain(buffer, note) {
+  if (buffer.duration < 0.1) return undefined;
+  const start = Math.floor(buffer.length * 0.35);
+  const nominalEnd = Math.floor(buffer.length * 0.75);
+  const fade = Math.min(Math.round(buffer.sampleRate * 0.035), Math.floor(start / 2));
+  const search = Math.min(Math.ceil(buffer.sampleRate / frequency(note)), Math.floor((nominalEnd - start - fade) / 2));
+  const reference = buffer.getChannelData(0);
+  const stride = Math.max(1, Math.floor(fade / 128));
+  let end = nominalEnd;
+  let bestError = Infinity;
+  // Find a nearby phase match, then blend into the frames immediately before the loop start.
+  for (let candidate = nominalEnd - search; candidate <= nominalEnd + search; candidate += 1) {
+    let error = 0;
+    for (let frame = 1; frame <= fade; frame += stride) {
+      error += (reference[candidate - frame] - reference[start - frame]) ** 2;
+    }
+    if (error < bestError) {
+      bestError = error;
+      end = candidate;
+    }
+  }
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let frame = 0; frame < fade; frame += 1) {
+      const mix = (1 - Math.cos(Math.PI * (frame + 1) / fade)) / 2;
+      data[end - fade + frame] = data[end - fade + frame] * (1 - mix) + data[start - fade + frame] * mix;
+    }
+  }
+  return { start: start / buffer.sampleRate, end: end / buffer.sampleRate };
+}
 
 function sampleBank(context) {
   const samples = new Map();
@@ -18,8 +51,9 @@ function sampleBank(context) {
                 const response = await fetch(new URL(`${id}/${note}.wav`, sampleIndexUrl));
                 if (!response.ok) return;
                 const buffer = await context.decodeAudioData(await response.arrayBuffer());
+                const sustain = sustainedInstruments.has(id) ? prepareSustain(buffer, note) : undefined;
                 if (!samples.has(id)) samples.set(id, []);
-                samples.get(id).push({ note, buffer });
+                samples.get(id).push({ note, buffer, sustain });
               } catch { /* Keep the oscillator fallback for unreadable samples. */ }
             })));
       })().catch(() => {});
@@ -32,8 +66,7 @@ function sampleBank(context) {
   };
 }
 
-function playVoice(context, output, samples, { instrument, note, velocity }, time, voices) {
-  const sample = samples.nearest(instrument, note);
+function playVoice(context, output, sample, { instrument, note, velocity }, time, voices) {
   const pluck = instrument === 'harpe' && !sample;
   const gain = context.createGain();
   const source = sample ? context.createBufferSource() : context.createOscillator();
@@ -42,11 +75,17 @@ function playVoice(context, output, samples, { instrument, note, velocity }, tim
   if (sample) {
     source.buffer = sample.buffer;
     source.playbackRate.value = 2 ** ((note - sample.note) / 12);
+    if (sample.sustain) {
+      source.loop = true;
+      source.loopStart = sample.sustain.start;
+      source.loopEnd = sample.sustain.end;
+    }
   } else {
     source.type = instrument === 'flute' ? 'sine' : 'triangle';
-    source.frequency.value = 440 * 2 ** ((note - 69) / 12);
+    source.frequency.value = frequency(note);
   }
   source.connect(gain).connect(output);
+  gain.gain.value = 0;
   gain.gain.setValueAtTime(0, time);
   gain.gain.linearRampToValueAtTime(peak, time + attack);
   if (pluck) gain.gain.setTargetAtTime(0, time + attack, 0.25);
@@ -55,7 +94,7 @@ function playVoice(context, output, samples, { instrument, note, velocity }, tim
     if (!voices.has(voice)) return;
     if (gain.gain.cancelAndHoldAtTime) gain.gain.cancelAndHoldAtTime(at);
     else gain.gain.cancelScheduledValues(at);
-    gain.gain.linearRampToValueAtTime(0, at + tail);
+    gain.gain.setTargetAtTime(0, at, tail / 5);
     source.stop(at + tail);
   } };
   voices.add(voice);
@@ -103,6 +142,12 @@ export function createPlayer() {
   let targetSpeed = 1;
   let combat = false;
   let pendingCombat = false;
+  let useSamples = true;
+
+  function startVoice(note, time) {
+    const sample = useSamples ? samples.nearest(note.instrument, note.note) : undefined;
+    return playVoice(context, volume, sample, note, time, voices);
+  }
 
   function stop() {
     clearInterval(timer);
@@ -162,7 +207,7 @@ export function createPlayer() {
         pendingCombat = false;
       }
       for (const note of next.notes.get(song.variant) ?? []) {
-        held.push({ voice: playVoice(context, volume, samples, note, song.time, voices), end: next.tick + note.duration });
+        held.push({ voice: startVoice(note, song.time), end: next.tick + note.duration });
       }
       song.index += 1;
     }
@@ -192,7 +237,7 @@ export function createPlayer() {
       for (const note of notes) {
         const end = note.tick + note.duration;
         if (note.tick < tick && end > tick) {
-          held.push({ voice: playVoice(context, volume, samples, { ...note, instrument }, transport.time, voices), end });
+          held.push({ voice: startVoice({ ...note, instrument }, transport.time), end });
         }
       }
     }
@@ -202,6 +247,7 @@ export function createPlayer() {
   return {
     unlock: () => context.resume(),
     loadSamples: () => samples.load(),
+    setUseSamples(value) { useSamples = value; },
     setVolume(value) { volume.gain.setTargetAtTime(value ** 1.5, context.currentTime, 0.025); },
     setPaused(value) {
       if (value === paused) return;

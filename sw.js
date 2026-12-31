@@ -8,7 +8,7 @@
  * - fetch listener: Serve game pages and assets from the current cache.
  */
 
-const cacheName = 'space-expansion-v36';
+const cacheName = 'space-expansion-v37';
 const sampleIndex = './assets/music/samples/index.json';
 const appShell = [
   './index.html', './styles.css', './manifest.webmanifest',

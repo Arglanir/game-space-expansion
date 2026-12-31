@@ -453,6 +453,11 @@ byId('timeline').addEventListener('click', event => {
   if (event.target.dataset.measure !== undefined) changeMeasure(Number(event.target.dataset.measure));
 });
 
+byId('ignore-samples').addEventListener('change', () => {
+  stop();
+  message(byId('ignore-samples').checked ? 'Prochaine écoute : sons synthétiques.' : 'Prochaine écoute : instruments enregistrés si disponibles.');
+});
+
 byId('play').addEventListener('click', async () => {
   const solo = byId('solo').checked ? instrument : undefined;
   if (!hasNotes(score, variant) || (solo && !track()?.length)) return message('Aucune note à jouer.', true);
@@ -460,9 +465,11 @@ byId('play').addEventListener('click', async () => {
   const run = playback;
   try {
     player ??= createPlayer();
+    const useSamples = !byId('ignore-samples').checked;
+    player.setUseSamples(useSamples);
     player.setVolume(0.75);
     await player.unlock();
-    await player.loadSamples();
+    if (useSamples) await player.loadSamples();
     if (run !== playback) return;
     const tick = score.measureBoundaries[Number(byId('measure').value)];
     player.start(score, { variant, tick, loop: false, solo });

@@ -8,6 +8,7 @@ export function gameMusic() {
   let revision = 0;
   let playingRevision;
   let volume = 0;
+  let useSamples = true;
   let hidden = true;
   let fight = false;
   let fleets = 0;
@@ -28,11 +29,11 @@ export function gameMusic() {
     try {
       player ??= createPlayer();
       player.setVolume(volume);
+      player.setUseSamples(useSamples);
       player.setPaused(false);
       const unlocked = player.unlock();
-      loading ??= Promise.all([loadScore(), player.loadSamples()]).then(([score]) => score)
-        .catch(() => { loading = undefined; });
-      const [score] = await Promise.all([loading, unlocked]);
+      loading ??= loadScore().catch(() => { loading = undefined; });
+      const [score] = await Promise.all([loading, unlocked, useSamples ? player.loadSamples() : undefined]);
       if (!score || !volume || hidden || playingRevision === revision) return;
       playingRevision = revision;
       if (mode === 'finale') {
@@ -56,6 +57,11 @@ export function gameMusic() {
     setVolume(value) {
       volume = value;
       player?.setVolume(volume);
+      void sync();
+    },
+    setUseSamples(value) {
+      useSamples = value;
+      player?.setUseSamples(value);
       void sync();
     },
     setHidden(value) {

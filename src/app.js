@@ -29,6 +29,7 @@ const saveKey = 'space-expansion.save';
 const languageKey = 'space-expansion.language';
 const showTextKey = 'space-expansion.show-text';
 const musicVolumeKey = 'space-expansion.music-volume';
+const musicUseSamplesKey = 'space-expansion.music-use-samples';
 const scenarioRecordsKey = 'space-expansion.scenario-records';
 const byId = id => document.getElementById(id);
 const menu = byId('menu');
@@ -72,6 +73,7 @@ let commandsMarkup;
 let alerts = [];
 let autoPause = false;
 let musicVolume = 10;
+let musicUseSamples = true;
 let musicCombat = false;
 const music = gameMusic();
 
@@ -155,7 +157,9 @@ function load() {
     languagePreference = localStorage.getItem(languageKey) ?? 'auto';
     showText = localStorage.getItem(showTextKey) !== 'false';
     autoPause = localStorage.getItem('space-expansion.auto-pause') === 'true';
-    musicVolume = Math.min(100, Math.max(0, Number(localStorage.getItem(musicVolumeKey)) || 10));
+    const savedVolume = Number(localStorage.getItem(musicVolumeKey) ?? musicVolume);
+    if (Number.isFinite(savedVolume)) musicVolume = Math.min(100, Math.max(0, savedVolume));
+    musicUseSamples = localStorage.getItem(musicUseSamplesKey) !== 'false';
     const raw = localStorage.getItem(saveKey);
     if (!raw) return;
     const saved = JSON.parse(raw);
@@ -1109,6 +1113,12 @@ byId('music-volume').addEventListener('input', event => {
   try { localStorage.setItem(musicVolumeKey, String(musicVolume)); }
   catch { showStorageProblem('saveUnavailable'); }
 });
+byId('music-use-samples').addEventListener('change', event => {
+  musicUseSamples = event.target.checked;
+  music.setUseSamples(musicUseSamples);
+  try { localStorage.setItem(musicUseSamplesKey, String(musicUseSamples)); }
+  catch { showStorageProblem('saveUnavailable'); }
+});
 function handleMenuDismissal(event) {
   if (menu.dataset.page !== 'main') {
     event.preventDefault();
@@ -1175,6 +1185,8 @@ load();
 byId('language').value = languagePreference;
 byId('auto-pause').checked = autoPause;
 byId('show-text').checked = showText;
+byId('music-use-samples').checked = musicUseSamples;
+music.setUseSamples(musicUseSamples);
 applyMusicVolume();
 document.body.classList.toggle('compact-text', !showText);
 const countInput = byId('system-count');

@@ -127,12 +127,16 @@ export function galaxyMap(viewport, { select, previewSystem, dragSource, dropOrd
     select([id, ...options.filter(candidate => candidate !== id)]);
   }
 
-  function update(fleets, selection, { describeFleet, fleetLabel, hasRoom, color, danger, playerId, visited, course }) {
+  function update(fleets, selection, { describeFleet, fleetLabel, hasRoom, color, danger, playerId, visited, course, fleetConstructionState, hasDefense }) {
     for (const system of systems) {
       const { button } = systemMarkers.get(system.id);
       button.classList.toggle('owned', system.ownerId === playerId);
       button.classList.toggle('scientific', system.kind !== 'star');
       button.classList.toggle('has-room', hasRoom(system));
+      button.classList.toggle('has-defense', hasDefense(system));
+      const fcs = fleetConstructionState(system);
+      button.classList.toggle('has-shipyard-free', fcs == 'free');
+      button.classList.toggle('has-shipyard-assembling', fcs == 'assembling');
       button.classList.toggle('danger', danger(system));
       button.classList.toggle('unvisited', !visited(system));
       button.style.setProperty('--faction-color', color(system.ownerId));

@@ -126,6 +126,9 @@ form { gap: 0.65rem; }
 }
 .star {
   --star-color: var(--faction-color, #b2c9ff);
+  --after-room: "";
+  --after-shipyard: "";
+  --after-def: "";
   display: grid;
   place-content: center;
   width: 2rem;
@@ -140,7 +143,11 @@ form { gap: 0.65rem; }
 .star.scientific { --star-color: var(--faction-color, #df9bff); }
 .star::before { content: ''; width: 0.56rem; height: 0.56rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 0.8rem currentColor; }
 .star.scientific::before { border-radius: 0.05rem; transform: rotate(45deg); }
-.star.has-room::after { content: '+'; position: absolute; right: -0.2rem; top: -0.45rem; font-weight: 800; }
+.star::after { content: var(--after-def) var(--after-shipyard) var(--after-room); position: absolute; top: -0.45rem; left: 1.5rem; width: 3rem; text-align: start; font-weight: 800; } /* right: -0.2rem; */
+.star.has-room { --after-room: "+"; }
+.star.has-shipyard-free { --after-shipyard: "⛭"; }
+.star.has-shipyard-assembling { --after-shipyard: "⚙"; }
+.star.has-defense { --after-def: "🛡"; }
 .star.danger { box-shadow: inset 0 0 0 1px #ff9b88; }
 .star span {
   position: absolute;

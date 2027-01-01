@@ -316,8 +316,24 @@ function systemStats(system) {
 function hasRoom(system) {
   if (system.ownerId !== playerId) return false;
   if (sites(system).some(body => freeSlots(system, body) > 0)) return true;
+  return false;
   return system.bodies.some(body => body.capacity > 0 && !body.population)
     && Boolean(colonyDonor(system) || (playerFleet(system)?.shipCount ?? 0) >= config.colonyShipCost);
+
+}
+
+function fleetConstructionState(system) {
+  if (system.ownerId !== playerId) return 'none';
+  if (sites(system).some(body => body.buildings.some(b => b == 'shipyard'))) {
+    if (system.shipQueue.length > 0) return 'assembling'
+    return 'free'
+  }
+}
+
+function hasDefense(system) {
+  if (system.ownerId !== playerId) return false;
+  if (sites(system).some(body => body.buildings.some(b => b == 'defense'))) return true;
+  return false;
 }
 
 function showPreview(id, marker) {
@@ -631,7 +647,7 @@ function renderLive() {
   updateTimeStat('science', 'lab', faction().science);
   const pause = byId('pause');
   const pauseLabel = text(state.paused ? 'resume' : 'pause');
-  pause.textContent = showText ? pauseLabel : state.paused ? '▶️' : '⏸️';
+  pause.textContent = showText ? pauseLabel : state.paused ? '▶' : '⏸';
   pause.setAttribute('aria-label', pauseLabel);
   pause.title = pauseLabel;
   byId('speed').textContent = `×${state.speed}`;
@@ -661,7 +677,7 @@ function renderLive() {
   const fleet = selectedFleet();
   const destination = fleet?.ownerId === playerId && fleetDestination(fleet);
   map.update(visibleFleets(state, playerId), selectedFleetId ?? selectedSystemId,
-    { describeFleet, fleetLabel, hasRoom, color: factionColor, danger: isDangerous, playerId, visited,
+    { describeFleet, fleetLabel, hasRoom, color: factionColor, danger: isDangerous, playerId, visited, fleetConstructionState, hasDefense,
       course: destination ? [fleet, destination] : null });
   renderCommands(system, fleet);
   if (preview) updatePreview();
